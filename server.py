@@ -14,7 +14,13 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from saju_calculator import ELEMENT_META, ELEMENT_ORDER, calculate_saju
+from saju_calculator import (
+    ELEMENT_META,
+    ELEMENT_ORDER,
+    calculate_compatibility,
+    calculate_daily_iljin,
+    calculate_saju,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 ENV_PATH = BASE_DIR / ".env"
@@ -42,6 +48,12 @@ class ChatMessage(BaseModel):
 class AskRequest(SajuRequest):
     question: str = Field(..., min_length=1, max_length=500, description="사용자 심층 질문")
     history: list[ChatMessage] = Field(default_factory=list, description="이전 대화 기록")
+
+
+class CompatibilityRequest(BaseModel):
+    person_a: SajuRequest
+    person_b: SajuRequest
+    relation_type: str = Field("연인 · 썸", description="관계 유형")
 
 
 def _get_env_config() -> tuple[str, str]:
@@ -848,6 +860,183 @@ async def ask_saju_question(req: AskRequest) -> dict[str, Any]:
         "answer": fallback_answer,
         "ai_source": "fallback",
         "ai_notice": "AI 연결이 잠시 혼잡하여 만세력 기본 상담으로 응답했습니다.",
+    }
+
+
+@app.post("/api/saju/daily")
+async def analyze_daily_fortune(req: SajuRequest) -> dict[str, Any]:
+    try:
+        saju = calculate_saju(
+            birth_date_str=req.birth_date,
+            calendar_type=req.calendar_type,
+            birth_time=req.birth_time,
+            time_unknown=req.time_unknown,
+            gender=req.gender,
+            is_leap_month=req.is_leap_month,
+            user_name=req.user_name,
+            target_year=req.target_year,
+        )
+        iljin = calculate_daily_iljin(saju)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"오늘의 일진 계산 중 오류가 발생했습니다: {exc}") from exc
+
+    fallback_daily = {
+        "headline": f"{iljin['iljin_display']} · {iljin['stem_tengod']} 기운이 여는 차분한 하루",
+        "summary": (
+            f"오늘은 {iljin['iljin_display']}({iljin['stem_tengod']}·{iljin['branch_tengod']})의 흐름이 "
+            f"{saju['day_pillar_display']} 일주와 만나는 날입니다. 무리하게 서두르기보다 핵심 일 한두 가지에 집중하면 "
+            f"예상보다 매끄럽게 풀리며 기분 좋은 소식이 따릅니다."
+        ),
+        "money_work": "미뤄 둔 업무나 정산·일정 정리를 오전 중에 마무리하면 실수가 줄고 효율이 크게 올라갑니다.",
+        "love_people": "먼저 따뜻한 안부나 감사를 건네면 관계가 부드러워지고 뜻밖의 호의를 얻기 좋습니다.",
+        "caution": "감정이 앞서 즉흥적으로 결정을 내리거나 불필요한 지출을 하지 않도록 한 번만 더 확인하세요.",
+    }
+
+    api_key, model = _get_env_config()
+    ai_source = "gemini"
+    daily_ai = fallback_daily
+
+    if api_key:
+        prompt = f"""당신은 한국 명리학 AI 상담가 '청운(靑雲)'입니다.
+아래 사주 명식과 **오늘({iljin['date_str']} {iljin['weekday']}요일)의 일진**을 대조해 오늘의 운세를 한국어 JSON으로 작성하세요.
+
+- 내 사주: {saju['day_pillar_display']} 일주, 용신 {saju['yongsin']['yongsin']['label']}, 기신 {saju['yongsin']['gisin']['label']}
+- 오늘의 일진: {iljin['iljin_display']} (천간 {iljin['stem_tengod']}, 지지 {iljin['branch_tengod']})
+- 일진 작용: {', '.join(iljin['tags'])} (오늘 지수 {iljin['score']}점 · {iljin['grade']})
+
+순수 JSON만 반환하세요:
+{{
+  "headline": "오늘 하루를 상징하는 한 줄 키워드 문구 (15~28자)",
+  "summary": "오늘의 총운 풀이 (존댓말 2문장, 85~125자)",
+  "money_work": "오늘의 재물·일·학업 운 (존댓말 1문장, 45~75자)",
+  "love_people": "오늘의 애정·대인 운 (존댓말 1문장, 45~75자)",
+  "caution": "오늘 조심할 점 (존댓말 1문장, 40~70자)"
+}}
+"""
+        try:
+            parsed = await _call_gemini_json(prompt, api_key, model, max_tokens=700)
+            if isinstance(parsed, dict) and parsed.get("summary"):
+                daily_ai = {
+                    "headline": str(parsed.get("headline") or fallback_daily["headline"]).strip(),
+                    "summary": str(parsed.get("summary") or fallback_daily["summary"]).strip(),
+                    "money_work": str(parsed.get("money_work") or fallback_daily["money_work"]).strip(),
+                    "love_people": str(parsed.get("love_people") or fallback_daily["love_people"]).strip(),
+                    "caution": str(parsed.get("caution") or fallback_daily["caution"]).strip(),
+                }
+        except Exception as exc:
+            ai_source = "fallback"
+            print(f"[Gemini Daily API Error] {exc}")
+    else:
+        ai_source = "fallback"
+
+    return {
+        "iljin": iljin,
+        "daily": daily_ai,
+        "ai_source": ai_source,
+    }
+
+
+@app.post("/api/saju/compatibility")
+async def analyze_compatibility(req: CompatibilityRequest) -> dict[str, Any]:
+    try:
+        saju_a = calculate_saju(
+            birth_date_str=req.person_a.birth_date,
+            calendar_type=req.person_a.calendar_type,
+            birth_time=req.person_a.birth_time,
+            time_unknown=req.person_a.time_unknown,
+            gender=req.person_a.gender,
+            is_leap_month=req.person_a.is_leap_month,
+            user_name=req.person_a.user_name,
+            target_year=req.person_a.target_year,
+        )
+        saju_b = calculate_saju(
+            birth_date_str=req.person_b.birth_date,
+            calendar_type=req.person_b.calendar_type,
+            birth_time=req.person_b.birth_time,
+            time_unknown=req.person_b.time_unknown,
+            gender=req.person_b.gender,
+            is_leap_month=req.person_b.is_leap_month,
+            user_name=req.person_b.user_name,
+            target_year=req.person_a.target_year,
+        )
+        compat = calculate_compatibility(saju_a, saju_b, req.relation_type)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"궁합 계산 중 오류가 발생했습니다: {exc}") from exc
+
+    name_a = saju_a["input"]["user_name"] or "나"
+    name_b = saju_b["input"]["user_name"] or "상대방"
+    ym = saju_a["target_year_meta"]
+
+    fallback_compat = {
+        "one_line": f"서로의 부족한 오행을 따뜻하게 채워 주며 함께 빛나는 {req.relation_type} 인연",
+        "summary": (
+            f"{name_a}님({saju_a['day_pillar_display']} 일주)과 {name_b}님({saju_b['day_pillar_display']} 일주)은 "
+            f"{', '.join(compat['tags'])}의 기운이 어우러진 {compat['grade']}({compat['score']}점)입니다. "
+            f"서로 다른 강점이 자연스럽게 맞물려 함께할수록 안정감과 추진력이 커지는 관계입니다."
+        ),
+        "strength": "대화가 잘 통하고 서로의 빈틈을 자연스럽게 보완해 주어, 중요한 결정을 함께 내릴 때 시너지가 크게 납니다.",
+        "caution": "표현 방식과 속도의 차이가 생길 때 서운함을 쌓아 두지 말고, 솔직하고 부드럽게 조율하는 습관이 중요합니다.",
+        "advice": "서로의 다름을 고치려 하기보다 강점으로 인정하고, 정기적으로 마음을 나누는 시간을 가지면 오래도록 단단한 인연이 됩니다.",
+        "year_flow": f"{ym['full_label']}에는 두 사람이 공통의 목표나 즐거운 추억을 함께 만들수록 신뢰가 한층 깊어지는 좋은 흐름입니다.",
+    }
+
+    api_key, model = _get_env_config()
+    ai_source = "gemini"
+    compat_ai = fallback_compat
+
+    if api_key:
+        prompt = f"""당신은 한국 명리학 궁합 전문 AI 상담가 '청운(靑雲)'입니다.
+아래 두 사람의 만세력 명식과 궁합 계산 결과를 바탕으로 **{req.relation_type}** 사주 궁합을 한국어 JSON으로 깊이 있게 풀이해 주세요.
+
+[첫 번째 사람: {name_a}]
+- {saju_a['input']['meta_summary']} | 일주: {saju_a['day_pillar_display']} | 용신: {saju_a['yongsin']['yongsin']['label']} | 오행: {saju_a['elements']['percentages']}
+
+[두 번째 사람: {name_b}]
+- {saju_b['input']['meta_summary']} | 일주: {saju_b['day_pillar_display']} | 용신: {saju_b['yongsin']['yongsin']['label']} | 오행: {saju_b['elements']['percentages']}
+
+[만세력 궁합 분석]
+- 관계 유형: {req.relation_type}
+- 궁합 지수: {compat['score']}점 ({compat['grade']})
+- 핵심 인연 포인트: {', '.join(compat['tags'])}
+- 기준 연도: {ym['full_label']}
+
+순수 JSON만 반환하세요:
+{{
+  "one_line": "두 사람의 궁합을 상징하는 감성적인 한 줄 문구 (큰따옴표 없이 20~38자)",
+  "summary": "두 사람의 사주 궁합 총평 (존댓말 2~3문장, 110~160자)",
+  "strength": "서로에게 가장 큰 시너지와 끌리는 강점 (존댓말 2문장, 80~120자)",
+  "caution": "갈등이 생길 수 있는 포인트와 주의할 점 (존댓말 1~2문장, 75~115자)",
+  "advice": "관계가 더욱 깊어지는 현실 조언 (존댓말 1~2문장, 75~115자)",
+  "year_flow": "{ym['full_label']} 기준 두 사람의 관계 운세 흐름 (존댓말 1~2문장, 75~115자)"
+}}
+"""
+        try:
+            parsed = await _call_gemini_json(prompt, api_key, model, max_tokens=1200)
+            if isinstance(parsed, dict) and parsed.get("summary"):
+                compat_ai = {
+                    "one_line": str(parsed.get("one_line") or fallback_compat["one_line"]).strip().strip('“”"\''),
+                    "summary": str(parsed.get("summary") or fallback_compat["summary"]).strip(),
+                    "strength": str(parsed.get("strength") or fallback_compat["strength"]).strip(),
+                    "caution": str(parsed.get("caution") or fallback_compat["caution"]).strip(),
+                    "advice": str(parsed.get("advice") or fallback_compat["advice"]).strip(),
+                    "year_flow": str(parsed.get("year_flow") or fallback_compat["year_flow"]).strip(),
+                }
+        except Exception as exc:
+            ai_source = "fallback"
+            print(f"[Gemini Compatibility API Error] {exc}")
+    else:
+        ai_source = "fallback"
+
+    return {
+        "person_a": {"name": name_a, "day_pillar": saju_a["day_pillar_display"], "yongsin": saju_a["yongsin"]["yongsin"]["label"], "meta": saju_a["input"]["meta_summary"]},
+        "person_b": {"name": name_b, "day_pillar": saju_b["day_pillar_display"], "yongsin": saju_b["yongsin"]["yongsin"]["label"], "meta": saju_b["input"]["meta_summary"]},
+        "compat": compat,
+        "ai": compat_ai,
+        "ai_source": ai_source,
     }
 
 

@@ -47,6 +47,29 @@
   const feedbackBox = document.getElementById('action-feedback');
   const feedbackText = document.getElementById('action-feedback-text');
 
+  // 오늘의 운세 (일진) 요소
+  const btnLoadDaily = document.getElementById('btn-load-daily');
+  const dailyIljinBadge = document.getElementById('daily-iljin-badge');
+  const dailyEmpty = document.getElementById('daily-empty');
+  const dailyLoading = document.getElementById('daily-loading');
+  const dailyContent = document.getElementById('daily-content');
+
+  // 두 사람 궁합 보기 요소
+  const compatForm = document.getElementById('compat-form');
+  const compatMePill = document.getElementById('compat-me-pill');
+  const compatRelBtns = document.querySelectorAll('.compat-rel-btn');
+  const partnerNameInput = document.getElementById('partner-name');
+  const partnerBirthDate = document.getElementById('partner-birth-date');
+  const partnerBtnSolar = document.getElementById('partner-btn-solar');
+  const partnerBtnLunar = document.getElementById('partner-btn-lunar');
+  const partnerTimeUnknown = document.getElementById('partner-time-unknown');
+  const partnerBirthTime = document.getElementById('partner-birth-time');
+  const partnerBtnMale = document.getElementById('partner-btn-male');
+  const partnerBtnFemale = document.getElementById('partner-btn-female');
+  const btnCompatAnalyze = document.getElementById('btn-compat-analyze');
+  const compatLoading = document.getElementById('compat-loading');
+  const compatResult = document.getElementById('compat-result');
+
   // 이름 · 성명학 사주 풀이 섹션 요소
   const nameSajuSection = document.getElementById('name-saju-section');
   const nameSajuBadge = document.getElementById('name-saju-badge');
@@ -88,7 +111,12 @@
   let genderType = '여성';
   let isSubmitting = false;
   let isLoadingDetail = false;
+  let isLoadingDaily = false;
+  let isLoadingCompat = false;
   let isAskingQa = false;
+  let compatRelation = '연인 · 썸';
+  let partnerCalendarType = '양력';
+  let partnerGenderType = '남성';
   let activeDetailTab = 'core';
   let lastDetailKey = '';
   let hasDetailData = false;
@@ -543,6 +571,9 @@
     }
     // 이름 입력 시 기본 발음오행 영역을 먼저 보여주고 상세 로딩 대기
     renderNameSajuSection(null, saju);
+    if (compatMePill && saju.input) {
+      compatMePill.textContent = '나: ' + saju.input.meta_summary;
+    }
   }
 
   async function requestSajuAnalysis(showSuccessToast, forceRefresh) {
@@ -590,8 +621,9 @@
         showFeedback('만세력 계산과 Gemini AI 사주 풀이가 완료되었습니다.');
       }
 
-      // 이어서 2027년 심층 사주(용신·대운·신살·영역별·시험운·월별·행운컬러) 자동 생성
+      // 이어서 2027년 심층 사주 + 오늘의 일진 운세 자동 생성
       requestDetailAnalysis(true);
+      requestDailyFortune();
     } catch (err) {
       showFeedback(err.message || '서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.', 5000);
     } finally {
@@ -1256,6 +1288,282 @@
       deep2027Section.scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (!hasDetailData || getInputKey(getCurrentInputPayload()) !== lastDetailKey) {
         requestDetailAnalysis(false);
+      }
+    });
+  }
+
+  // --- 오늘의 운세 (일진) ---
+  function renderDailyFortune(payload) {
+    if (!dailyContent) return;
+    const iljin = payload.iljin || {};
+    const d = payload.daily || {};
+
+    if (dailyIljinBadge) {
+      dailyIljinBadge.hidden = false;
+      dailyIljinBadge.textContent = (iljin.date_str || '') + ' (' + (iljin.weekday || '') + ') · ' + (iljin.iljin_display || '');
+    }
+
+    const tagsHtml = (iljin.tags || []).map(function (t) {
+      return '<span class="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-surface-container-high border border-primary-container text-primary">' + escapeHtml(t) + '</span>';
+    }).join('');
+
+    dailyContent.innerHTML =
+      '<div class="rounded-lg bg-surface-container border border-primary-container p-gutter-md flex flex-col gap-gutter-sm">' +
+        '<div class="flex flex-col md:flex-row md:items-center justify-between gap-2">' +
+          '<div class="flex flex-wrap items-center gap-2">' +
+            '<span class="font-headline text-title-md text-primary">' + escapeHtml(d.headline || '') + '</span>' +
+            tagsHtml +
+          '</div>' +
+          '<span class="font-mono text-title-md text-primary tabular-nums shrink-0">' + escapeHtml(iljin.score || 80) + '점 · ' + escapeHtml(iljin.grade || '길') + '</span>' +
+        '</div>' +
+        '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(d.summary || '') + '</p>' +
+        '<div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-sm pt-gutter-xs border-t border-outline-variant">' +
+          '<div class="rounded bg-surface-container-lowest border border-outline-variant p-gutter-sm"><div class="font-label text-label-sm text-primary mb-0.5">재물 · 일 · 학업</div><p class="font-body text-body-md text-on-surface-variant">' + escapeHtml(d.money_work || '') + '</p></div>' +
+          '<div class="rounded bg-surface-container-lowest border border-outline-variant p-gutter-sm"><div class="font-label text-label-sm text-primary mb-0.5">애정 · 대인관계</div><p class="font-body text-body-md text-on-surface-variant">' + escapeHtml(d.love_people || '') + '</p></div>' +
+          '<div class="rounded bg-surface-container-lowest border border-outline-variant p-gutter-sm"><div class="font-label text-label-sm text-fire mb-0.5">오늘 조심할 점 · 행운 시간</div><p class="font-body text-body-md text-on-surface-variant">' + escapeHtml(d.caution || '') + ' <span class="text-primary">(' + escapeHtml(iljin.lucky_time || '') + ')</span></p></div>' +
+        '</div>' +
+      '</div>';
+
+    if (dailyEmpty) dailyEmpty.hidden = true;
+    if (dailyLoading) dailyLoading.hidden = true;
+    dailyContent.hidden = false;
+  }
+
+  async function requestDailyFortune() {
+    if (isLoadingDaily) return;
+    const req = getCurrentInputPayload();
+    if (!req.birth_date) {
+      showFeedback('생년월일 8자리를 먼저 입력해 주세요.');
+      return;
+    }
+    isLoadingDaily = true;
+    if (dailyEmpty) dailyEmpty.hidden = true;
+    if (dailyLoading) dailyLoading.hidden = false;
+    if (dailyContent) dailyContent.hidden = true;
+
+    try {
+      const res = await fetch('/api/saju/daily', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(req),
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload.detail || '오늘의 운세 조회 실패');
+      renderDailyFortune(payload);
+    } catch (err) {
+      if (dailyLoading) dailyLoading.hidden = true;
+      if (dailyEmpty) dailyEmpty.hidden = false;
+      showFeedback(err.message || '오늘의 운세를 불러오지 못했습니다.');
+    } finally {
+      isLoadingDaily = false;
+    }
+  }
+
+  if (btnLoadDaily) {
+    btnLoadDaily.addEventListener('click', function () {
+      requestDailyFortune();
+    });
+  }
+
+  // --- 두 사람 사주 궁합 보기 ---
+  compatRelBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      compatRelation = btn.getAttribute('data-rel') || '연인 · 썸';
+      compatRelBtns.forEach(function (b) {
+        const active = b === btn;
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        if (active) {
+          b.className = 'compat-rel-btn px-3 py-1.5 rounded-full bg-primary text-on-primary font-label text-label-md transition-colors';
+        } else {
+          b.className = 'compat-rel-btn px-3 py-1.5 rounded-full bg-surface-container border border-outline-variant text-on-surface-variant hover:text-primary font-label text-label-md transition-colors';
+        }
+      });
+    });
+  });
+
+  if (partnerBtnSolar && partnerBtnLunar) {
+    partnerBtnSolar.addEventListener('click', function () {
+      partnerCalendarType = '양력';
+      setTogglePair(partnerBtnSolar, partnerBtnLunar);
+    });
+    partnerBtnLunar.addEventListener('click', function () {
+      partnerCalendarType = '음력';
+      setTogglePair(partnerBtnLunar, partnerBtnSolar);
+    });
+  }
+
+  if (partnerBtnMale && partnerBtnFemale) {
+    partnerBtnMale.addEventListener('click', function () {
+      partnerGenderType = '남성';
+      setTogglePair(partnerBtnMale, partnerBtnFemale);
+    });
+    partnerBtnFemale.addEventListener('click', function () {
+      partnerGenderType = '여성';
+      setTogglePair(partnerBtnFemale, partnerBtnMale);
+    });
+  }
+
+  if (partnerTimeUnknown && partnerBirthTime) {
+    partnerTimeUnknown.addEventListener('change', function () {
+      partnerBirthTime.disabled = partnerTimeUnknown.checked;
+      partnerBirthTime.classList.toggle('opacity-50', partnerTimeUnknown.checked);
+    });
+  }
+
+  if (partnerBirthDate) {
+    partnerBirthDate.addEventListener('focus', function () {
+      if (partnerBirthDate.value) partnerBirthDate.select();
+    });
+    partnerBirthDate.addEventListener('input', function () {
+      const formatted = formatBirthDateTyping(partnerBirthDate.value);
+      if (partnerBirthDate.value !== formatted) partnerBirthDate.value = formatted;
+    });
+  }
+
+  function renderCompatResult(payload) {
+    if (!compatResult) return;
+    const pa = payload.person_a || {};
+    const pb = payload.person_b || {};
+    const c = payload.compat || {};
+    const ai = payload.ai || {};
+    const tagsHtml = (c.tags || []).map(function (t) {
+      return '<span class="font-label text-label-sm px-2.5 py-1 rounded-full bg-surface-container-high border border-primary-container text-primary">#' + escapeHtml(t) + '</span>';
+    }).join('');
+
+    compatResult.innerHTML =
+      '<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md items-start">' +
+        // 좌측: 저장 가능한 두 사람 궁합 카드 (5칸)
+        '<div class="lg:col-span-5 flex flex-col gap-gutter-sm">' +
+          '<div id="compat-card-capture" class="rounded-lg bg-surface-container-lowest border border-primary p-gutter-lg flex flex-col gap-gutter-md">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<span class="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-surface-container-high border border-primary-container text-primary">' + escapeHtml(c.relation_type || '사주 궁합') + '</span>' +
+              '<span class="font-mono text-label-sm text-on-surface-variant">' + escapeHtml(getSelectedYearMeta().year) + ' 청운 궁합 카드</span>' +
+            '</div>' +
+            '<div class="grid grid-cols-3 items-center text-center gap-2 py-2">' +
+              '<div class="rounded bg-surface-container border border-outline-variant p-2.5">' +
+                '<div class="font-label text-label-sm text-on-surface-variant">' + escapeHtml(pa.name || '나') + '</div>' +
+                '<div class="font-headline text-title-md text-primary mt-0.5">' + escapeHtml(pa.day_pillar || '') + '</div>' +
+              '</div>' +
+              '<div class="flex flex-col items-center">' +
+                '<span class="font-headline text-headline-lg text-primary tabular-nums">' + escapeHtml(c.score || 85) + '점</span>' +
+                '<span class="font-label text-[11px] text-primary">' + escapeHtml(c.grade || '') + '</span>' +
+              '</div>' +
+              '<div class="rounded bg-surface-container border border-outline-variant p-2.5">' +
+                '<div class="font-label text-label-sm text-on-surface-variant">' + escapeHtml(pb.name || '상대방') + '</div>' +
+                '<div class="font-headline text-title-md text-primary mt-0.5">' + escapeHtml(pb.day_pillar || '') + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<blockquote class="font-headline text-title-lg text-on-surface text-center text-balance py-1">“' + escapeHtml(ai.one_line || '') + '”</blockquote>' +
+            '<div class="flex flex-wrap justify-center gap-1.5">' + tagsHtml + '</div>' +
+            '<div class="pt-gutter-sm border-t border-outline-variant flex items-center justify-between">' +
+              '<span class="font-mono text-[11px] text-primary/80">cheongun-saju.onrender.com</span>' +
+              '<span class="px-2 py-0.5 rounded-sm border border-primary-container font-headline text-label-sm text-primary">청운인(印)</span>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" id="btn-save-compat-card" class="w-full inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm min-h-[42px] rounded bg-primary text-on-primary hover:bg-primary-container font-label text-label-lg transition-colors">' +
+            '<span class="material-symbols-outlined text-title-md" aria-hidden="true">download</span>' +
+            '<span>궁합 카드 PNG 저장하기</span>' +
+          '</button>' +
+        '</div>' +
+        // 우측: 궁합 심층 풀이 4개 카드 (7칸)
+        '<div class="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-gutter-md">' +
+          '<article class="md:col-span-2 rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-1">' +
+            '<h3 class="font-headline text-title-md text-primary">두 사람 사주 궁합 총평</h3>' +
+            '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(ai.summary || '') + '</p>' +
+          '</article>' +
+          '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-1">' +
+            '<h4 class="font-headline text-title-md text-wood">서로의 강점 · 시너지</h4>' +
+            '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(ai.strength || '') + '</p>' +
+          '</article>' +
+          '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-1">' +
+            '<h4 class="font-headline text-title-md text-fire">갈등 포인트 · 주의할 점</h4>' +
+            '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(ai.caution || '') + '</p>' +
+          '</article>' +
+          '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-1">' +
+            '<h4 class="font-headline text-title-md text-primary">관계가 깊어지는 조언</h4>' +
+            '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(ai.advice || '') + '</p>' +
+          '</article>' +
+          '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-1">' +
+            '<h4 class="font-headline text-title-md text-primary">' + escapeHtml(getSelectedYearMeta().year) + '년 두 사람의 관계 흐름</h4>' +
+            '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(ai.year_flow || '') + '</p>' +
+          '</article>' +
+        '</div>' +
+      '</div>';
+
+    compatResult.hidden = false;
+
+    const saveCompatBtn = document.getElementById('btn-save-compat-card');
+    if (saveCompatBtn) {
+      saveCompatBtn.addEventListener('click', async function () {
+        const el = document.getElementById('compat-card-capture');
+        if (!el || typeof window.html2canvas !== 'function') return;
+        try {
+          if (document.fonts && document.fonts.ready) await document.fonts.ready;
+          const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#070E1F', useCORS: true, logging: false });
+          const link = document.createElement('a');
+          link.download = '청운_궁합카드_' + (pa.name || '나') + '_' + (pb.name || '상대방') + '.png';
+          link.href = canvas.toDataURL('image/png');
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          showFeedback('두 사람 궁합 카드가 PNG 이미지로 저장되었습니다.');
+        } catch (err) {
+          showFeedback('궁합 카드 저장 중 오류가 발생했습니다.');
+        }
+      });
+    }
+  }
+
+  if (compatForm) {
+    compatForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (isLoadingCompat) return;
+      const meReq = getCurrentInputPayload();
+      if (!meReq.birth_date) {
+        showFeedback('먼저 상단에서 나의 생년월일 8자리를 입력해 주세요.');
+        if (birthDate) birthDate.focus();
+        return;
+      }
+      const partnerDate = normalizeBirthDate(partnerBirthDate ? partnerBirthDate.value : '');
+      if (!partnerDate) {
+        showFeedback('상대방 생년월일 8자리를 입력해 주세요. (예: 19940520)');
+        if (partnerBirthDate) partnerBirthDate.focus();
+        return;
+      }
+
+      isLoadingCompat = true;
+      if (btnCompatAnalyze) btnCompatAnalyze.disabled = true;
+      if (compatLoading) compatLoading.hidden = false;
+      if (compatResult) compatResult.hidden = true;
+
+      try {
+        const res = await fetch('/api/saju/compatibility', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            person_a: meReq,
+            person_b: {
+              user_name: (partnerNameInput ? partnerNameInput.value : '').trim(),
+              target_year: meReq.target_year,
+              birth_date: partnerDate,
+              calendar_type: partnerCalendarType,
+              is_leap_month: false,
+              birth_time: partnerBirthTime ? partnerBirthTime.value : '사시',
+              time_unknown: partnerTimeUnknown ? partnerTimeUnknown.checked : true,
+              gender: partnerGenderType,
+            },
+            relation_type: compatRelation,
+          }),
+        });
+        const payload = await res.json();
+        if (!res.ok) throw new Error(payload.detail || '궁합 분석 중 오류가 발생했습니다.');
+        renderCompatResult(payload);
+      } catch (err) {
+        showFeedback(err.message || '궁합 분석에 실패했습니다.', 5000);
+      } finally {
+        isLoadingCompat = false;
+        if (btnCompatAnalyze) btnCompatAnalyze.disabled = false;
+        if (compatLoading) compatLoading.hidden = true;
       }
     });
   }

@@ -740,3 +740,160 @@ def calculate_saju(
         "daeun": daeun,
         "name_saju": name_saju,
     }
+
+
+# 천간합 / 지지 육합 / 삼합 / 육충 테이블
+STEM_HAP_PAIRS = {(0, 5), (5, 0), (1, 6), (6, 1), (2, 7), (7, 2), (3, 8), (8, 3), (4, 9), (9, 4)}
+BRANCH_YUKHAP_PAIRS = {(0, 1), (1, 0), (2, 11), (11, 2), (3, 10), (10, 3), (4, 9), (9, 4), (5, 8), (8, 5), (6, 7), (7, 6)}
+BRANCH_CHUNG_PAIRS = {(0, 6), (6, 0), (1, 7), (7, 1), (2, 8), (8, 2), (3, 9), (9, 3), (4, 10), (10, 4), (5, 11), (11, 5)}
+BRANCH_SAMHAP_GROUPS = [{8, 0, 4}, {11, 3, 7}, {2, 6, 10}, {5, 9, 1}]
+
+ELEMENT_LUCKY_TIME = {
+    "wood": "오전 03:30 ~ 07:29 (인시 · 묘시)",
+    "fire": "오전 09:30 ~ 오후 01:29 (사시 · 오시)",
+    "earth": "오전 07:30 ~ 09:29 / 오후 01:30 ~ 03:29 (진시 · 미시)",
+    "metal": "오후 03:30 ~ 07:29 (신시 · 유시)",
+    "water": "오후 09:30 ~ 오전 01:29 (해시 · 자시)",
+}
+
+
+def calculate_daily_iljin(saju: dict[str, Any], target_date: date | None = None) -> dict[str, Any]:
+    """오늘(KST)의 일진 60갑자와 내 사주 일간·일지·용신의 상호작용을 계산."""
+    if target_date is None:
+        now_kst = datetime.utcnow() + timedelta(hours=9)
+        target_date = now_kst.date()
+
+    days_diff = (target_date - date(1900, 1, 1)).days
+    iljin_idx = (10 + days_diff) % 60
+    t_stem_idx = iljin_idx % 10
+    t_branch_idx = iljin_idx % 12
+    t_stem = STEMS[t_stem_idx]
+    t_branch = BRANCHES[t_branch_idx]
+
+    # 내 일간·일지 인덱스 찾기
+    my_stem_ko = saju["pillars"]["day"]["stem"]["ko"]
+    my_branch_ko = saju["pillars"]["day"]["branch"]["ko"]
+    my_stem_idx = next(i for i, s in enumerate(STEMS) if s["ko"] == my_stem_ko)
+    my_branch_idx = next(i for i, b in enumerate(BRANCHES) if b["ko"] == my_branch_ko)
+
+    stem_tengod = _calc_ten_god(my_stem_idx, t_stem_idx)
+    branch_tengod = _calc_ten_god(my_stem_idx, t_branch["main_stem"])
+
+    yong_key = saju["yongsin"]["yongsin"]["key"]
+    hee_key = saju["yongsin"]["heesin"]["key"]
+    gi_key = saju["yongsin"]["gisin"]["key"]
+
+    score = 78
+    relation_tags: list[str] = []
+    if t_stem["element"] == yong_key or t_branch["element"] == yong_key:
+        score += 11
+        relation_tags.append(f"용신 {ELEMENT_META[yong_key]['label']} 유입")
+    if t_stem["element"] == hee_key or t_branch["element"] == hee_key:
+        score += 6
+        relation_tags.append(f"희신 {ELEMENT_META[hee_key]['label']} 지원")
+    if (my_stem_idx, t_stem_idx) in STEM_HAP_PAIRS:
+        score += 7
+        relation_tags.append("천간합(귀인·조화)")
+    if (my_branch_idx, t_branch_idx) in BRANCH_YUKHAP_PAIRS:
+        score += 7
+        relation_tags.append("일지 육합(순조로움)")
+    if (my_branch_idx, t_branch_idx) in BRANCH_CHUNG_PAIRS:
+        score -= 7
+        relation_tags.append("일지 충(변화·신중)")
+    if t_stem["element"] == gi_key and t_branch["element"] == gi_key:
+        score -= 6
+
+    score = max(65, min(97, score))
+    if not relation_tags:
+        relation_tags.append(f"{stem_tengod} · {branch_tengod} 흐름")
+
+    weekday_ko = ["월", "화", "수", "목", "금", "토", "일"][target_date.weekday()]
+    return {
+        "date_str": target_date.strftime("%Y.%m.%d"),
+        "weekday": weekday_ko,
+        "iljin_display": f"{t_stem['ko']}{t_branch['ko']}일({t_stem['hanja']}{t_branch['hanja']}日)",
+        "stem_element": t_stem["element"],
+        "branch_element": t_branch["element"],
+        "stem_tengod": stem_tengod,
+        "branch_tengod": branch_tengod,
+        "score": score,
+        "grade": "대길(大吉)" if score >= 90 else ("길(吉)" if score >= 82 else ("무난" if score >= 74 else "신중")),
+        "tags": relation_tags,
+        "lucky_time": ELEMENT_LUCKY_TIME[yong_key],
+    }
+
+
+def calculate_compatibility(
+    saju_a: dict[str, Any],
+    saju_b: dict[str, Any],
+    relation_type: str = "연인 · 썸",
+) -> dict[str, Any]:
+    """두 사람의 만세력(일간합·일지합충·오행/용신 상호보완) 기반 궁합 지수 계산."""
+    a_stem_idx = next(i for i, s in enumerate(STEMS) if s["ko"] == saju_a["pillars"]["day"]["stem"]["ko"])
+    a_branch_idx = next(i for i, b in enumerate(BRANCHES) if b["ko"] == saju_a["pillars"]["day"]["branch"]["ko"])
+    b_stem_idx = next(i for i, s in enumerate(STEMS) if s["ko"] == saju_b["pillars"]["day"]["stem"]["ko"])
+    b_branch_idx = next(i for i, b in enumerate(BRANCHES) if b["ko"] == saju_b["pillars"]["day"]["branch"]["ko"])
+
+    a_el_idx = ELEMENT_INDEX[STEMS[a_stem_idx]["element"]]
+    b_el_idx = ELEMENT_INDEX[STEMS[b_stem_idx]["element"]]
+    a_yong = saju_a["yongsin"]["yongsin"]["key"]
+    b_yong = saju_b["yongsin"]["yongsin"]["key"]
+    a_counts = saju_a["elements"]["counts"]
+    b_counts = saju_b["elements"]["counts"]
+
+    score = 72
+    tags: list[str] = []
+
+    # 1. 일간 관계
+    if (a_stem_idx, b_stem_idx) in STEM_HAP_PAIRS:
+        score += 13
+        tags.append("일간 천간합(강한 끌림)")
+    elif (a_el_idx + 1) % 5 == b_el_idx or (b_el_idx + 1) % 5 == a_el_idx:
+        score += 9
+        tags.append("일간 오행 상생(자연스러운 조화)")
+    elif a_el_idx == b_el_idx:
+        score += 6
+        tags.append("일간 비화(편안한 동질감)")
+    else:
+        score += 2
+        tags.append("일간 상극(서로 다른 매력)")
+
+    # 2. 일지 관계
+    if (a_branch_idx, b_branch_idx) in BRANCH_YUKHAP_PAIRS:
+        score += 10
+        tags.append("일지 육합(깊은 정서 유대)")
+    elif any({a_branch_idx, b_branch_idx}.issubset(g) and a_branch_idx != b_branch_idx for g in BRANCH_SAMHAP_GROUPS):
+        score += 7
+        tags.append("일지 삼합(함께 성장하는 합)")
+    elif (a_branch_idx, b_branch_idx) in BRANCH_CHUNG_PAIRS:
+        score -= 5
+        tags.append("일지 충(서로 다름을 존중 필요)")
+
+    # 3. 용신 상호 보완 (가장 중요!)
+    b_helps_a = b_counts.get(a_yong, 0) >= 2
+    a_helps_b = a_counts.get(b_yong, 0) >= 2
+    if b_helps_a and a_helps_b:
+        score += 12
+        tags.append("쌍방 용신 보완(귀인 궁합)")
+    elif b_helps_a or a_helps_b:
+        score += 7
+        tags.append("오행 상호 보완")
+
+    score = max(62, min(98, score))
+    if score >= 90:
+        grade = "천생연분 · 귀인 궁합"
+    elif score >= 82:
+        grade = "서로를 빛내는 최상 조화"
+    elif score >= 74:
+        grade = "함께 성장하는 안정 궁합"
+    else:
+        grade = "배려로 깊어지는 보완 궁합"
+
+    return {
+        "relation_type": relation_type,
+        "score": score,
+        "grade": grade,
+        "tags": tags[:4],
+        "a_helps_b": a_helps_b,
+        "b_helps_a": b_helps_a,
+    }
