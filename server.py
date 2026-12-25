@@ -330,7 +330,27 @@ def _build_fallback_detail_content(saju: dict[str, Any]) -> dict[str, Any]:
             ),
         }
 
+    ca = saju["career_aptitude"]
+    default_top_jobs = [
+        {
+            "title": job_name,
+            "category": ELEMENT_META[yongsin_key]["label"] + " 유망 분야",
+            "reason": f"{ca['dominant_group']} 성향의 강점과 용신 {ELEMENT_META[yongsin_key]['label']} 기운이 맞물려 장기적으로 실력과 보상이 함께 쌓이는 직무입니다.",
+        }
+        for job_name in ca["default_jobs"]
+    ]
+
     return {
+        "career_guide": {
+            "type_title": ca["type_title"],
+            "summary": (
+                f"{day_ganji} 일주에 {ca['dominant_group']} 기운이 두드러져 자신만의 기준과 실행력으로 성과를 만들어 내는 커리어 성향입니다. "
+                f"특히 용신인 {ys['yongsin']['label']} 분야({ca['suitable_industries']})에서 일할 때 인정과 재물운이 자연스럽게 따라옵니다."
+            ),
+            "top_jobs": default_top_jobs,
+            "work_env": "자율성과 책임이 명확하게 주어지고, 자신의 성과가 투명하게 평가받는 수평적·전문적 환경에서 가장 큰 능력을 발휘합니다.",
+            "avoid_style": "단순 반복만 계속되거나 권한 없이 지시만 따라야 하는 경직된 환경에서는 쉽게 지칠 수 있으므로 성장 여지가 있는 역할을 선택하세요.",
+        },
         "name_reading": name_reading,
         "yearly_deep": {
             "overview": (
@@ -544,14 +564,29 @@ async def _generate_gemini_detail(saju: dict[str, Any], api_key: str, model: str
         else ""
     )
 
-    prompt_core = f"""당신은 전통 한국 명리학과 성명학(발음오행)에 정통한 AI 사주 상담가 '청운(靑雲)'입니다.
-아래 만세력 전체 명식(용신·대운·신살{"·이름 발음오행" if saju.get("name_saju") else ""} 포함)을 바탕으로 **{fy}** ({ym['elements_desc']}) 심층 영역별 풀이(총평·핵심 기회·주의할 점·실천 팁), 시험·합격운, 현재 대운 해설, 행운 컬러와 패션·개운 가이드를 한국어 JSON으로 작성하세요.
+    ca = saju["career_aptitude"]
+    prompt_core = f"""당신은 전통 한국 명리학과 성명학(발음오행)·진로 적성에 정통한 AI 사주 상담가 '청운(靑雲)'입니다.
+아래 만세력 전체 명식(용신·대운·신살{"·이름 발음오행" if saju.get("name_saju") else ""} 포함)을 바탕으로 **{fy}** ({ym['elements_desc']}) 심층 영역별 풀이(총평·핵심 기회·주의할 점·실천 팁), 시험·합격운, 적합한 직업·진로 추천, 현재 대운 해설, 행운 컬러와 패션·개운 가이드를 한국어 JSON으로 작성하세요.
 
 {base_info}
+- 직업 적성 만세력 근거: 발달 십성={ca['dominant_group']}, 용신 유망 분야={ca['suitable_industries']}, 적합도(직장 {ca['track_ratios']['organization']}% / 전문직 {ca['track_ratios']['specialist']}% / 사업·프리랜서 {ca['track_ratios']['business']}%)
 
 반드시 아래 구조의 순수 JSON 객체만 반환하세요.
 {{
-{name_prompt_block}  "yearly_deep": {{
+{name_prompt_block}  "career_guide": {{
+    "type_title": "이 사주의 천직 유형 한 줄 제목 (10~22자, 예: 전략 기획형 전문 리더)",
+    "summary": "발달 십성·용신·신살을 근거로 한 직업 적성 총평 (존댓말 2~3문장, 110~160자)",
+    "top_jobs": [
+      {{ "title": "구체적인 현대 직업명 1", "category": "산업/분야(4~8자)", "reason": "이 사주에 잘 맞는 이유 (1문장, 45~75자)" }},
+      {{ "title": "구체적인 현대 직업명 2", "category": "산업/분야", "reason": "이유 (1문장)" }},
+      {{ "title": "구체적인 현대 직업명 3", "category": "산업/분야", "reason": "이유 (1문장)" }},
+      {{ "title": "구체적인 현대 직업명 4", "category": "산업/분야", "reason": "이유 (1문장)" }},
+      {{ "title": "구체적인 현대 직업명 5", "category": "산업/분야", "reason": "이유 (1문장)" }}
+    ],
+    "work_env": "가장 능력을 잘 발휘하는 업무 환경·조직 문화 (존댓말 1~2문장, 60~95자)",
+    "avoid_style": "피하면 좋은 업무 방식이나 직무 유형 (존댓말 1~2문장, 60~95자)"
+  }},
+  "yearly_deep": {{
     "overview": "{fy}의 {ym['elements_desc']} 기운과 이 사주의 일주·용신·대운이 만나 어떤 한 해를 만드는지 깊이 있는 총운 해설 (존댓말 3~4문장, 200~280자)",
     "first_half": "{ty}년 상반기(1~6월) 흐름과 집중해야 할 포인트 (존댓말 2~3문장, 110~160자)",
     "second_half": "{ty}년 하반기(7~12월) 흐름과 결실·전환 타이밍 (존댓말 2~3문장, 110~160자)",
@@ -612,7 +647,7 @@ async def _generate_gemini_detail(saju: dict[str, Any], api_key: str, model: str
 """
 
     core_res, monthly_res = await asyncio.gather(
-        _call_gemini_json(prompt_core, api_key, model, max_tokens=3600),
+        _call_gemini_json(prompt_core, api_key, model, max_tokens=4096),
         _call_gemini_json(prompt_monthly, api_key, model, max_tokens=2048),
         return_exceptions=True,
     )
@@ -623,6 +658,10 @@ async def _generate_gemini_detail(saju: dict[str, Any], api_key: str, model: str
     fallback = _build_fallback_detail_content(saju)
     core_parsed = {} if isinstance(core_res, Exception) else core_res
     monthly_parsed = {} if isinstance(monthly_res, Exception) else monthly_res
+
+    career_guide = core_parsed.get("career_guide")
+    if not isinstance(career_guide, dict) or not isinstance(career_guide.get("top_jobs"), list) or len(career_guide["top_jobs"]) == 0:
+        career_guide = fallback["career_guide"]
 
     name_reading = None
     if saju.get("name_saju"):
@@ -645,6 +684,7 @@ async def _generate_gemini_detail(saju: dict[str, Any], api_key: str, model: str
         lucky["fashion"] = fallback["lucky"]["fashion"]
 
     return {
+        "career_guide": career_guide,
         "name_reading": name_reading,
         "yearly_deep": yearly_deep,
         "daeun_insight": daeun_insight,

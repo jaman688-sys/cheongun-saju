@@ -1,5 +1,5 @@
 (function () {
-  const STORAGE_KEY = 'cheongun_saju_history_v5';
+  const STORAGE_KEY = 'cheongun_saju_history_v6';
 
   const targetYearSelect = document.getElementById('target-year-select');
   const yearlyFortuneTitle = document.getElementById('yearly-fortune-title');
@@ -93,6 +93,7 @@
   const detailPanels = {
     core: document.getElementById('detail-panel-core'),
     areas: document.getElementById('detail-panel-areas'),
+    career: document.getElementById('detail-panel-career'),
     exam: document.getElementById('detail-panel-exam'),
     monthly: document.getElementById('detail-panel-monthly'),
     lucky: document.getElementById('detail-panel-lucky'),
@@ -1182,6 +1183,91 @@
       readingHtml;
   }
 
+  function renderCareerPanel(careerGuide, saju) {
+    if (!detailPanels.career) return;
+    const cg = careerGuide || {};
+    const ca = (saju && saju.career_aptitude) || {
+      dominant_group: '식상',
+      suitable_industries: '기획 · 전문직 · 콘텐츠',
+      track_ratios: { organization: 34, specialist: 36, business: 30 },
+    };
+    const ratios = ca.track_ratios || { organization: 34, specialist: 36, business: 30 };
+    const jobs = Array.isArray(cg.top_jobs) ? cg.top_jobs : [];
+
+    const tracks = [
+      { label: '직장 · 조직 리더형', pct: ratios.organization || 33, bar: 'bg-water' },
+      { label: '전문직 · 자격/연구형', pct: ratios.specialist || 34, bar: 'bg-primary' },
+      { label: '사업 · 프리랜서형', pct: ratios.business || 33, bar: 'bg-wood' },
+    ];
+
+    const trackBarsHtml = tracks.map(function (t) {
+      return (
+        '<div class="grid grid-cols-12 items-center gap-gutter-sm">' +
+          '<div class="col-span-5 sm:col-span-4 font-label text-label-md text-on-surface">' + escapeHtml(t.label) + '</div>' +
+          '<div class="col-span-5 sm:col-span-6 h-3 rounded-full bg-surface-container-highest overflow-hidden">' +
+            '<div class="h-full rounded-full ' + t.bar + ' transition-all duration-500" style="width: ' + t.pct + '%;"></div>' +
+          '</div>' +
+          '<div class="col-span-2 text-right font-mono text-mono-md text-primary tabular-nums">' + t.pct + '%</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    const jobsHtml = jobs.map(function (job, idx) {
+      return (
+        '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<div class="flex items-center gap-2">' +
+              '<span class="font-mono text-label-sm px-2 py-0.5 rounded bg-primary text-on-primary">TOP ' + (idx + 1) + '</span>' +
+              '<h4 class="font-headline text-title-md text-on-surface">' + escapeHtml(job.title || '') + '</h4>' +
+            '</div>' +
+            '<span class="font-label text-label-sm px-2 py-0.5 rounded-full bg-surface-container-high border border-primary-container text-primary shrink-0">' + escapeHtml(job.category || '') + '</span>' +
+          '</div>' +
+          '<p class="font-body text-body-md text-on-surface-variant text-pretty">' + escapeHtml(job.reason || '') + '</p>' +
+        '</article>'
+      );
+    }).join('');
+
+    detailPanels.career.innerHTML =
+      '<article class="rounded-lg bg-surface-container border border-primary-container p-gutter-lg flex flex-col gap-gutter-md">' +
+        '<div class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-sm">' +
+          '<div class="flex items-center gap-gutter-sm">' +
+            '<div class="w-11 h-11 rounded-full bg-surface-container-high border border-primary flex items-center justify-center text-primary shrink-0">' +
+              '<span class="material-symbols-outlined text-headline-md" aria-hidden="true">work_outline</span>' +
+            '</div>' +
+            '<div>' +
+              '<h3 class="font-headline text-title-lg text-primary">' + escapeHtml(cg.type_title || ca.type_title || '사주 맞춤 천직 유형') + '</h3>' +
+              '<p class="font-label text-label-md text-on-surface-variant">발달 십성: ' + escapeHtml(ca.dominant_group || '') + ' · 유망 분야: ' + escapeHtml(ca.suitable_industries || '') + '</p>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<p class="font-body text-body-lg text-on-surface leading-relaxed text-pretty">' + escapeHtml(cg.summary || '') + '</p>' +
+        '<div class="rounded bg-surface-container-lowest border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm">' +
+          '<div class="font-label text-label-sm text-primary">일하는 방식 · 커리어 트랙 적합도</div>' +
+          trackBarsHtml +
+        '</div>' +
+      '</article>' +
+      '<div class="flex flex-col gap-gutter-sm">' +
+        '<h3 class="font-headline text-title-lg text-primary">사주에 잘 맞는 추천 직업 TOP 5</h3>' +
+        '<div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">' + jobsHtml + '</div>' +
+      '</div>' +
+      '<div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">' +
+        '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-lg flex flex-col gap-gutter-xs">' +
+          '<header class="flex items-center gap-2">' +
+            '<span class="material-symbols-outlined text-wood text-title-lg" aria-hidden="true">thumb_up</span>' +
+            '<h4 class="font-headline text-title-md text-wood">능력이 폭발하는 업무 환경</h4>' +
+          '</header>' +
+          '<p class="font-body text-body-md text-on-surface text-pretty">' + escapeHtml(cg.work_env || '') + '</p>' +
+        '</article>' +
+        '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-lg flex flex-col gap-gutter-xs">' +
+          '<header class="flex items-center gap-2">' +
+            '<span class="material-symbols-outlined text-fire text-title-lg" aria-hidden="true">block</span>' +
+            '<h4 class="font-headline text-title-md text-fire">피하면 좋은 업무 스타일</h4>' +
+          '</header>' +
+          '<p class="font-body text-body-md text-on-surface text-pretty">' + escapeHtml(cg.avoid_style || '') + '</p>' +
+        '</article>' +
+      '</div>';
+  }
+
   function renderDetailAll(payload, key) {
     const saju = payload.saju || currentSajuData;
     const det = payload.detail || {};
@@ -1189,6 +1275,7 @@
     renderDeep2027Section(det.yearly_deep, saju);
     renderCorePanel(saju, det.daeun_insight);
     renderAreasPanel(det.areas);
+    renderCareerPanel(det.career_guide, saju);
     renderExamPanel(det.exam, saju);
     renderMonthlyPanel(det.monthly);
     renderLuckyPanel(det.lucky);

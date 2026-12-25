@@ -599,6 +599,78 @@ def get_year_fortune_meta(target_year: int) -> dict[str, Any]:
     }
 
 
+TENGOD_GROUP_MAP = {
+    "비견": "비겁", "겁재": "비겁",
+    "식신": "식상", "상관": "식상",
+    "편재": "재성", "정재": "재성",
+    "편관": "관성", "정관": "관성",
+    "편인": "인성", "정인": "인성",
+}
+
+YONGSIN_INDUSTRIES = {
+    "wood": ("교육 · 콘텐츠 · 패션 · 건축 · 바이오", ["브랜드/콘텐츠 기획자", "교육·강사·컨설턴트", "UX/공간·패션 디자이너", "바이오·친환경 연구원", "출판·에디터·PM"]),
+    "fire": ("AI/IT · 미디어 · 광고 · 뷰티 · 엔터", ["AI·IT 서비스 기획자", "디지털 마케터·광고기획", "방송·영상 크리에이터", "뷰티·라이프스타일 디렉터", "프레젠테이션·영업 리더"]),
+    "earth": ("플랫폼 · 부동산 · 유통 · 컨설팅 · HR", ["비즈니스 전략 컨설턴트", "부동산·자산관리 전문가", "플랫폼·운영 총괄(PM)", "HR·조직문화·인사담당", "유통·F&B 브랜드 대표"]),
+    "metal": ("금융 · 법률 · 반도체/기술 · 회계 · 의료", ["금융·투자·회계 전문가", "법률·노무·세무 전문직", "반도체·엔지니어링 전문가", "보안·데이터 분석가", "의료·정밀기술 전문가"]),
+    "water": ("데이터/SW · 무역 · 물류 · 심리상담 · 여행", ["소프트웨어·데이터 개발자", "글로벌 무역·유통 기획", "심리상담·코칭 전문가", "여행·호스피탈리티 기획", "전략 리서처·애널리스트"]),
+}
+
+
+def calculate_career_aptitude(
+    pillars: dict[str, Any],
+    yongsin: dict[str, Any],
+    shinsal: list[dict[str, str]],
+) -> dict[str, Any]:
+    """십성 분포·용신 오행·신살을 종합해 적합한 직업 유형과 조직/전문직/사업 적합도를 계산."""
+    group_counts = {"비겁": 0, "식상": 0, "재성": 0, "관성": 0, "인성": 0}
+    for key in ["year", "month", "day", "hour"]:
+        p = pillars[key]
+        if not p["known"]:
+            continue
+        for part in [p["stem"], p["branch"]]:
+            tg = part["tengod"]
+            grp = TENGOD_GROUP_MAP.get(tg)
+            if grp:
+                group_counts[grp] += 1
+
+    dominant_group = max(group_counts, key=lambda g: group_counts[g])
+    shinsal_names = {s["name"] for s in shinsal}
+
+    # 3대 커리어 트랙 점수 산출 -> 합계 100% 정규화
+    org_raw = 30 + group_counts["관성"] * 14 + group_counts["인성"] * 6 + group_counts["재성"] * 4
+    pro_raw = 30 + group_counts["인성"] * 13 + group_counts["식상"] * 9 + (10 if "문창귀인" in shinsal_names or "화개살" in shinsal_names else 0)
+    biz_raw = 25 + group_counts["재성"] * 12 + group_counts["비겁"] * 11 + group_counts["식상"] * 7 + (8 if "역마살" in shinsal_names or "도화살" in shinsal_names else 0)
+
+    total_raw = org_raw + pro_raw + biz_raw
+    org_pct = int(round(org_raw * 100.0 / total_raw))
+    pro_pct = int(round(pro_raw * 100.0 / total_raw))
+    biz_pct = max(0, 100 - org_pct - pro_pct)
+
+    yong_key = yongsin["yongsin"]["key"]
+    industries_str, default_jobs = YONGSIN_INDUSTRIES[yong_key]
+
+    type_titles = {
+        "비겁": "주도형 프로젝트 리더 · 독립 전문가",
+        "식상": "창의적 기획 · 콘텐츠 크리에이터형",
+        "재성": "실속 비즈니스 · 자산/영업 전략가형",
+        "관성": "신뢰 중심 조직 리더 · 매니지먼트형",
+        "인성": "깊이 있는 연구 · 전문 자격/지식형",
+    }
+
+    return {
+        "dominant_group": dominant_group,
+        "group_counts": group_counts,
+        "type_title": type_titles[dominant_group],
+        "suitable_industries": industries_str,
+        "default_jobs": default_jobs,
+        "track_ratios": {
+            "organization": org_pct,
+            "specialist": pro_pct,
+            "business": biz_pct,
+        },
+    }
+
+
 def calculate_saju(
     birth_date_str: str,
     calendar_type: str = "양력",
@@ -704,6 +776,13 @@ def calculate_saju(
 
     name_saju = analyze_name_saju(user_name, yongsin)
     meta_prefix = f"{name_saju['name']}님 · " if name_saju else ""
+    pillars_dict = {
+        "hour": hour_pillar,
+        "day": day_pillar,
+        "month": month_pillar,
+        "year": year_pillar,
+    }
+    career_aptitude = calculate_career_aptitude(pillars_dict, yongsin, shinsal)
 
     return {
         "input": {
@@ -721,12 +800,7 @@ def calculate_saju(
             "meta_summary": f"{meta_prefix}{input_date_label} · {time_label} · {gender}",
         },
         "target_year_meta": year_meta,
-        "pillars": {
-            "hour": hour_pillar,
-            "day": day_pillar,
-            "month": month_pillar,
-            "year": year_pillar,
-        },
+        "pillars": pillars_dict,
         "day_pillar_display": day_pillar["ganji_display"],
         "default_epithet": default_epithet,
         "elements": {
@@ -739,6 +813,7 @@ def calculate_saju(
         "shinsal": shinsal,
         "daeun": daeun,
         "name_saju": name_saju,
+        "career_aptitude": career_aptitude,
     }
 
 

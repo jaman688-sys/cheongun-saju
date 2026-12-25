@@ -739,29 +739,33 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </button>
         </header>
 
-        <!-- 상세 풀이 6개 탭 내비게이션 -->
-        <div role="tablist" aria-label="상세 운세 카테고리" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-gutter-xs bg-surface-container-lowest border border-outline-variant rounded-lg p-1.5">
-          <button type="button" role="tab" id="tab-btn-core" data-detail-tab="core" aria-selected="true" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-gutter-sm rounded bg-primary text-on-primary font-label text-label-md transition-colors duration-state-change">
+        <!-- 상세 풀이 7개 탭 내비게이션 -->
+        <div role="tablist" aria-label="상세 운세 카테고리" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-gutter-xs bg-surface-container-lowest border border-outline-variant rounded-lg p-1.5">
+          <button type="button" role="tab" id="tab-btn-core" data-detail-tab="core" aria-selected="true" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-2 rounded bg-primary text-on-primary font-label text-label-md transition-colors duration-state-change">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">timeline</span>
             <span>용신 · 대운 · 신살</span>
           </button>
-          <button type="button" role="tab" id="tab-btn-areas" data-detail-tab="areas" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-gutter-sm rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
+          <button type="button" role="tab" id="tab-btn-areas" data-detail-tab="areas" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-2 rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">category</span>
             <span>영역별 풀이</span>
           </button>
-          <button type="button" role="tab" id="tab-btn-exam" data-detail-tab="exam" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-gutter-sm rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
+          <button type="button" role="tab" id="tab-btn-career" data-detail-tab="career" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-2 rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">work_outline</span>
+            <span>적합 직업 · 진로</span>
+          </button>
+          <button type="button" role="tab" id="tab-btn-exam" data-detail-tab="exam" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-2 rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">school</span>
             <span>시험 · 합격운</span>
           </button>
-          <button type="button" role="tab" id="tab-btn-monthly" data-detail-tab="monthly" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-gutter-sm rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
+          <button type="button" role="tab" id="tab-btn-monthly" data-detail-tab="monthly" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-2 rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">calendar_month</span>
             <span id="tab-monthly-label">2027 월별 사주</span>
           </button>
-          <button type="button" role="tab" id="tab-btn-lucky" data-detail-tab="lucky" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-gutter-sm rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
+          <button type="button" role="tab" id="tab-btn-lucky" data-detail-tab="lucky" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-2 rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">palette</span>
             <span>행운 컬러 · 개운</span>
           </button>
-          <button type="button" role="tab" id="tab-btn-fashion" data-detail-tab="fashion" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-gutter-sm rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
+          <button type="button" role="tab" id="tab-btn-fashion" data-detail-tab="fashion" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-2 rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change col-span-2 md:col-span-2 lg:col-span-1">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">checkroom</span>
             <span>행운 패션 스타일</span>
           </button>
@@ -786,6 +790,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
         <!-- 탭 2: 영역별 심층 풀이 (재물/애정/직장/건강) -->
         <div id="detail-panel-areas" data-detail-panel="areas" hidden class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md"></div>
+
+        <!-- 탭 2.5: 적합 직업 · 진로 (사주로 보는 천직) -->
+        <div id="detail-panel-career" data-detail-panel="career" hidden class="flex flex-col gap-gutter-md"></div>
 
         <!-- 탭 3: 시험 · 합격운 (시험사주) -->
         <div id="detail-panel-exam" data-detail-panel="exam" hidden class="flex flex-col gap-gutter-md"></div>
