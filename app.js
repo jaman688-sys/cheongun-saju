@@ -10,6 +10,8 @@
   const timeUnknown = document.getElementById('time-unknown');
   const birthTime = document.getElementById('birth-time');
   const birthDate = document.getElementById('birth-date');
+  const birthDatePicker = document.getElementById('birth-date-picker');
+  const btnDatePicker = document.getElementById('btn-date-picker');
   const form = document.getElementById('saju-form');
   const btnAnalyze = document.getElementById('btn-analyze');
   const recentHistoryBar = document.getElementById('recent-history-bar');
@@ -175,6 +177,57 @@
     birthTime.classList.toggle('opacity-50', timeUnknown.checked);
   });
 
+  // 생년월일 클릭 후 숫자 8자리 바로 입력 + 자동 YYYY-MM-DD 포맷 + 달력 피커 연동
+  function normalizeBirthDate(raw) {
+    const digits = String(raw || '').replace(/\D/g, '').slice(0, 8);
+    if (digits.length === 8) {
+      return digits.slice(0, 4) + '-' + digits.slice(4, 6) + '-' + digits.slice(6, 8);
+    }
+    return '';
+  }
+
+  function formatBirthDateTyping(raw) {
+    const digits = String(raw || '').replace(/\D/g, '').slice(0, 8);
+    if (digits.length <= 4) return digits;
+    if (digits.length <= 6) return digits.slice(0, 4) + '-' + digits.slice(4);
+    return digits.slice(0, 4) + '-' + digits.slice(4, 6) + '-' + digits.slice(6);
+  }
+
+  if (birthDate) {
+    birthDate.addEventListener('focus', function () {
+      if (birthDate.value) {
+        birthDate.select();
+      }
+    });
+    birthDate.addEventListener('input', function () {
+      const formatted = formatBirthDateTyping(birthDate.value);
+      if (birthDate.value !== formatted) {
+        birthDate.value = formatted;
+      }
+      if (birthDatePicker && formatted.length === 10) {
+        birthDatePicker.value = formatted;
+      }
+    });
+  }
+
+  if (btnDatePicker && birthDatePicker) {
+    btnDatePicker.addEventListener('click', function () {
+      const norm = normalizeBirthDate(birthDate.value);
+      if (norm) birthDatePicker.value = norm;
+      if (typeof birthDatePicker.showPicker === 'function') {
+        birthDatePicker.showPicker();
+      } else {
+        birthDatePicker.focus();
+        birthDatePicker.click();
+      }
+    });
+    birthDatePicker.addEventListener('change', function () {
+      if (birthDatePicker.value) {
+        birthDate.value = birthDatePicker.value;
+      }
+    });
+  }
+
   function showFeedback(message, durationMs) {
     feedbackText.textContent = message;
     feedbackBox.hidden = false;
@@ -185,8 +238,9 @@
   }
 
   function getCurrentInputPayload() {
+    const normalized = normalizeBirthDate(birthDate.value);
     return {
-      birth_date: birthDate.value || '1995-08-15',
+      birth_date: normalized,
       calendar_type: calendarType,
       is_leap_month: Boolean(calendarType === '음력' && isLeapMonthCheckbox && isLeapMonthCheckbox.checked),
       birth_time: birthTime.value,
@@ -424,7 +478,8 @@
     if (isSubmitting) return;
     const req = getCurrentInputPayload();
     if (!req.birth_date) {
-      showFeedback('생년월일을 입력해 주세요.');
+      showFeedback('생년월일 8자리를 입력해 주세요. (예: 19950815)');
+      if (birthDate) birthDate.focus();
       return;
     }
 

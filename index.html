@@ -217,9 +217,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </div>
             </div>
             <!-- COMPONENT: input-field-text -->
-            <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="block">
-              <input id="birth-date" type="date" value="1995-08-15" class="w-full rounded bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none tabular-nums">
-            </label>
+            <div data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="relative flex items-center">
+              <input id="birth-date" type="text" inputmode="numeric" maxlength="10" autocomplete="bday" placeholder="예: 19950815 (클릭 후 8자리 입력)" class="w-full rounded bg-surface-container-lowest border border-outline-variant pl-gutter-md pr-10 py-gutter-sm font-mono text-mono-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none tabular-nums">
+              <button type="button" id="btn-date-picker" aria-label="달력에서 날짜 선택" title="달력에서 선택" class="absolute right-2.5 p-1 text-primary hover:text-primary-container transition-colors">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">calendar_month</span>
+              </button>
+              <input id="birth-date-picker" type="date" min="1900-01-01" max="2030-12-31" tabindex="-1" aria-hidden="true" class="sr-only">
+            </div>
           </div>
 
           <!-- 태어난 시간 + 모름 체크 -->
