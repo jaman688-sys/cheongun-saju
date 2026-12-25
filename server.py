@@ -24,6 +24,7 @@ app = FastAPI(title="청운(靑雲) AI 사주 풀이 API")
 
 
 class SajuRequest(BaseModel):
+    user_name: str = Field("", max_length=20, description="이름 (선택 입력)")
     birth_date: str = Field(..., description="생년월일 (YYYY-MM-DD)")
     calendar_type: str = Field("양력", description="양력 또는 음력")
     is_leap_month: bool = Field(False, description="음력 윤달 여부")
@@ -274,7 +275,39 @@ def _build_fallback_detail_content(saju: dict[str, Any]) -> dict[str, Any]:
             ),
         })
 
+    name_saju = saju.get("name_saju")
+    name_reading = None
+    if name_saju:
+        if name_saju["has_yongsin"]:
+            harmony_desc = (
+                f"‘{name_saju['name']}’ 이름의 발음오행({name_saju['flow_text']})에 사주의 용신인 {ys['yongsin']['label']} 기운이 "
+                f"직접 담겨 있어, 이름이 불릴 때마다 사주의 부족한 기운을 채워주고 귀인운과 성취운을 자연스럽게 끌어올립니다."
+            )
+        elif name_saju["has_heesin"]:
+            harmony_desc = (
+                f"‘{name_saju['name']}’ 이름의 발음오행({name_saju['flow_text']})이 용신을 돕는 희신 {ys['heesin']['label']} 기운과 맞물려 "
+                f"사주의 흐름을 부드럽게 순환시키며, 대인관계와 실무에서 신뢰감을 높여 줍니다."
+            )
+        else:
+            harmony_desc = (
+                f"‘{name_saju['name']}’ 이름의 발음오행({name_saju['flow_text']})은 또렷한 개성과 주체적인 에너지를 지니고 있습니다. "
+                f"2027년 용신인 {ys['yongsin']['label']} 컬러나 소품을 곁들이면 이름의 장점이 더욱 조화롭게 빛납니다."
+            )
+
+        name_reading = {
+            "summary": harmony_desc,
+            "social_image": (
+                f"주변 사람들에게 ‘{name_saju['name']}’이라는 이름은 차분하면서도 신뢰가 가는 인상으로 각인되며, "
+                f"협업이나 면접·발표처럼 자신의 이름을 내거는 자리에서 호감과 존재감을 높여 줍니다."
+            ),
+            "tip_2027": (
+                f"2027년 정미년에는 명함·프로필·서명 등 이름을 드러내는 곳에 용신 {ys['yongsin']['label']} 계열 색감을 살짝 더하거나, "
+                f"자신의 이름으로 작은 프로젝트나 기록을 남기면 명예와 복이 함께 커집니다."
+            ),
+        }
+
     return {
+        "name_reading": name_reading,
         "yearly_deep": {
             "overview": (
                 f"{day_ganji} 일주에게 2027년 정미년(丁未年)은 천간의 따뜻한 정화(丁火)와 지지의 풍요로운 미토(未土)가 어우러져 "
@@ -402,6 +435,12 @@ def _build_saju_context_text(saju: dict[str, Any]) -> str:
     de = saju["daeun"]
     cur = de["current_cycle"]
     shinsal_str = ", ".join(f"{s['name']}({s['hanja']})" for s in saju["shinsal"])
+    name_saju = saju.get("name_saju")
+    name_line = (
+        f"\n- 이름 및 발음오행(음령오행): {name_saju['name']} ({name_saju['flow_text']}, 사주 조화 {name_saju['harmony_score']}점 · {name_saju['harmony_label']})"
+        if name_saju
+        else ""
+    )
 
     return f"""[사주 명식]
 - 입력 정보: {inp['meta_summary']} (양력 환산: {inp['solar_date']})
@@ -412,7 +451,7 @@ def _build_saju_context_text(saju: dict[str, Any]) -> str:
 - 오행 비율: 목(木) {els['wood']}%, 화(火) {els['fire']}%, 토(土) {els['earth']}%, 금(金) {els['metal']}%, 수(水) {els['water']}% ({saju['elements']['balance_badge']})
 - 신강/신약 및 용신: {ys['strength']} | 용신: {ys['yongsin']['label']} | 희신: {ys['heesin']['label']} | 기신: {ys['gisin']['label']}
 - 10년 대운: {de['direction']} {de['start_age']}세 시작 | 2027년 현재({de['current_korean_age']}세): {cur['age_range']} {cur['ganji_display']} 대운 ({cur['stem_tengod']}·{cur['branch_tengod']})
-- 주요 신살: {shinsal_str}"""
+- 주요 신살: {shinsal_str}{name_line}"""
 
 
 async def _call_gemini_text(prompt: str, api_key: str, model: str, max_tokens: int = 1024) -> str:
@@ -467,14 +506,25 @@ async def _generate_gemini_detail(saju: dict[str, Any], api_key: str, model: str
     months_desc = ", ".join([f"{m}월={g}" for m, g in MONTHS_2027_GANJI])
     base_info = _build_saju_context_text(saju)
 
-    prompt_core = f"""당신은 전통 한국 명리학에 정통한 AI 사주 상담가 '청운(靑雲)'입니다.
-아래 만세력 전체 명식(용신·대운·신살 포함)을 바탕으로 **2027년 정미년(丁未年)** 심층 영역별 풀이(총평·핵심 기회·주의할 점·실천 팁), 시험·합격운, 현재 대운 해설, 행운 컬러와 개운 가이드를 한국어 JSON으로 작성하세요.
+    name_prompt_block = (
+        """  "name_reading": {
+    "summary": "입력된 이름의 발음오행과 사주(일간·용신)의 궁합·조화 심층 풀이 (존댓말 2~3문장, 110~160자)",
+    "social_image": "이 이름이 주변 사람들에게 주는 인상·매력·불러오는 복 (존댓말 1~2문장, 75~115자)",
+    "tip_2027": "2027년 정미년에 이 이름의 기운을 더 빛나게 쓰는 활용 팁 (존댓말 1~2문장, 75~115자)"
+  },
+"""
+        if saju.get("name_saju")
+        else ""
+    )
+
+    prompt_core = f"""당신은 전통 한국 명리학과 성명학(발음오행)에 정통한 AI 사주 상담가 '청운(靑雲)'입니다.
+아래 만세력 전체 명식(용신·대운·신살{"·이름 발음오행" if saju.get("name_saju") else ""} 포함)을 바탕으로 **2027년 정미년(丁未年)** 심층 영역별 풀이(총평·핵심 기회·주의할 점·실천 팁), 시험·합격운, 현재 대운 해설, 행운 컬러와 개운 가이드를 한국어 JSON으로 작성하세요.
 
 {base_info}
 
 반드시 아래 구조의 순수 JSON 객체만 반환하세요.
 {{
-  "yearly_deep": {{
+{name_prompt_block}  "yearly_deep": {{
     "overview": "2027년 정미년(丁未年)의 정화(丁火)·미토(未土)와 이 사주의 일주·용신·대운이 만나 어떤 한 해를 만드는지 깊이 있는 총운 해설 (존댓말 3~4문장, 200~280자)",
     "first_half": "2027년 상반기(1~6월) 흐름과 집중해야 할 포인트 (존댓말 2~3문장, 110~160자)",
     "second_half": "2027년 하반기(7~12월) 흐름과 결실·전환 타이밍 (존댓말 2~3문장, 110~160자)",
@@ -547,6 +597,11 @@ async def _generate_gemini_detail(saju: dict[str, Any], api_key: str, model: str
     core_parsed = {} if isinstance(core_res, Exception) else core_res
     monthly_parsed = {} if isinstance(monthly_res, Exception) else monthly_res
 
+    name_reading = None
+    if saju.get("name_saju"):
+        nr = core_parsed.get("name_reading")
+        name_reading = nr if (isinstance(nr, dict) and nr.get("summary")) else fallback["name_reading"]
+
     yearly_deep = core_parsed.get("yearly_deep")
     if not isinstance(yearly_deep, dict) or not yearly_deep.get("overview"):
         yearly_deep = fallback["yearly_deep"]
@@ -563,6 +618,7 @@ async def _generate_gemini_detail(saju: dict[str, Any], api_key: str, model: str
         lucky["fashion"] = fallback["lucky"]["fashion"]
 
     return {
+        "name_reading": name_reading,
         "yearly_deep": yearly_deep,
         "daeun_insight": daeun_insight,
         "areas": areas,
@@ -635,6 +691,7 @@ async def analyze_saju(req: SajuRequest) -> dict[str, Any]:
             time_unknown=req.time_unknown,
             gender=req.gender,
             is_leap_month=req.is_leap_month,
+            user_name=req.user_name,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -676,6 +733,7 @@ async def analyze_saju_detail(req: SajuRequest) -> dict[str, Any]:
             time_unknown=req.time_unknown,
             gender=req.gender,
             is_leap_month=req.is_leap_month,
+            user_name=req.user_name,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -717,6 +775,7 @@ async def ask_saju_question(req: AskRequest) -> dict[str, Any]:
             time_unknown=req.time_unknown,
             gender=req.gender,
             is_leap_month=req.is_leap_month,
+            user_name=req.user_name,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

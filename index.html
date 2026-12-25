@@ -195,8 +195,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
 
         <form id="saju-form" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-gutter-md items-end">
+          <!-- 이름 (선택) -->
+          <div class="lg:col-span-2 flex flex-col gap-gutter-xs">
+            <label for="user-name" data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">
+              이름 <span class="text-outline">(선택)</span>
+            </label>
+            <input id="user-name" type="text" maxlength="10" placeholder="예: 김지은" class="w-full rounded bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-body text-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+          </div>
+
           <!-- 생년월일 + 양력/음력 선택 -->
-          <div class="lg:col-span-4 flex flex-col gap-gutter-xs">
+          <div class="lg:col-span-3 flex flex-col gap-gutter-xs">
             <div class="flex items-center justify-between gap-gutter-sm">
               <label for="birth-date" data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">
                 생년월일
@@ -272,7 +280,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
 
           <!-- '내 사주 보기' 메인 버튼 -->
-          <div class="lg:col-span-3">
+          <div class="lg:col-span-2">
             <!-- COMPONENT: button-with-icon -->
             <button id="btn-analyze" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm min-h-[44px] rounded bg-primary text-on-primary hover:bg-primary-container hover:text-on-primary-container transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <span class="material-symbols-outlined text-title-md" aria-hidden="true">auto_awesome</span>
@@ -588,7 +596,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
                 <!-- 카드 하단 낙관/서명 라인 -->
                 <div class="pt-gutter-md border-t border-outline-variant flex items-center justify-between">
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">
+                  <span id="card-footer-title" data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">
                     청운(靑雲) AI 사주 명식 카드
                   </span>
                   <span class="px-2 py-0.5 rounded-sm border border-primary-container font-headline text-label-sm text-primary" data-design-text-token="label-sm">
@@ -619,6 +627,24 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </section>
 
       </div>
+
+      <!-- 3.4. 이름 · 성명학 사주 풀이 (이름 입력 시 표시) -->
+      <section id="name-saju-section" hidden aria-labelledby="name-saju-title" class="rounded-lg bg-surface-container-low border border-primary-container p-gutter-lg flex flex-col gap-gutter-md">
+        <header class="flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-primary text-title-lg" aria-hidden="true">badge</span>
+            <h2 id="name-saju-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-primary">
+              이름 · 성명학(발음오행) 사주 풀이
+            </h2>
+          </div>
+          <span id="name-saju-badge" class="font-label text-label-md px-3 py-1 rounded-full bg-surface-container-high border border-primary text-primary"></span>
+        </header>
+        <div id="name-saju-loading" hidden class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex items-center justify-center gap-gutter-sm text-primary">
+          <span class="material-symbols-outlined text-title-md animate-spin-slow" aria-hidden="true">progress_activity</span>
+          <span class="font-body text-body-md">이름의 발음오행과 사주 조화를 분석하고 있습니다...</span>
+        </div>
+        <div id="name-saju-content" class="flex flex-col gap-gutter-md"></div>
+      </section>
 
       <!-- 3.5. 2027년 나만의 사주 심층 해설 (전용 섹션) -->
       <section id="deep-2027-section" aria-labelledby="deep-2027-title" class="rounded-lg bg-surface-container-low border border-primary-container p-gutter-lg flex flex-col gap-gutter-lg">

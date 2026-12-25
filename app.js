@@ -1,6 +1,7 @@
 (function () {
-  const STORAGE_KEY = 'cheongun_saju_history_v3';
+  const STORAGE_KEY = 'cheongun_saju_history_v4';
 
+  const userNameInput = document.getElementById('user-name');
   const btnSolar = document.getElementById('btn-solar');
   const btnLunar = document.getElementById('btn-lunar');
   const leapMonthWrap = document.getElementById('leap-month-wrap');
@@ -28,6 +29,7 @@
   const cardBirthStamp = document.getElementById('card-birth-stamp');
   const cardQuote = document.getElementById('card-quote');
   const cardKeywords = document.getElementById('card-keywords');
+  const cardFooterTitle = document.getElementById('card-footer-title');
   const cardArtworkImg = document.getElementById('card-artwork-img');
   const btnArtDay = document.getElementById('btn-art-day');
   const btnArtYongsin = document.getElementById('btn-art-yongsin');
@@ -36,6 +38,12 @@
   const btnShareCard = document.getElementById('btn-share-card');
   const feedbackBox = document.getElementById('action-feedback');
   const feedbackText = document.getElementById('action-feedback-text');
+
+  // 이름 · 성명학 사주 풀이 섹션 요소
+  const nameSajuSection = document.getElementById('name-saju-section');
+  const nameSajuBadge = document.getElementById('name-saju-badge');
+  const nameSajuLoading = document.getElementById('name-saju-loading');
+  const nameSajuContent = document.getElementById('name-saju-content');
 
   // 2027년 심층 해설 전용 섹션 요소
   const btnJumpDeep2027 = document.getElementById('btn-jump-deep-2027');
@@ -240,6 +248,7 @@
   function getCurrentInputPayload() {
     const normalized = normalizeBirthDate(birthDate.value);
     return {
+      user_name: (userNameInput ? userNameInput.value : '').trim(),
       birth_date: normalized,
       calendar_type: calendarType,
       is_leap_month: Boolean(calendarType === '음력' && isLeapMonthCheckbox && isLeapMonthCheckbox.checked),
@@ -251,6 +260,7 @@
 
   function getInputKey(req) {
     return [
+      req.user_name || '',
       req.birth_date,
       req.calendar_type,
       req.is_leap_month ? 'leap' : 'std',
@@ -301,6 +311,9 @@
   }
 
   function applyInputFromRequest(req) {
+    if (userNameInput) {
+      userNameInput.value = req.user_name || '';
+    }
     birthDate.value = req.birth_date || '1995-08-15';
     calendarType = req.calendar_type === '음력' ? '음력' : '양력';
     if (calendarType === '음력') {
@@ -472,6 +485,15 @@
     cardQuote.textContent = '“' + ai.card_quote + '”';
     renderKeywords(ai.keywords);
     updateCardArtwork(saju);
+
+    if (cardFooterTitle) {
+      const uname = saju.input && saju.input.user_name;
+      cardFooterTitle.textContent = uname
+        ? uname + '님 · 청운(靑雲) AI 사주 명식 카드'
+        : '청운(靑雲) AI 사주 명식 카드';
+    }
+    // 이름 입력 시 기본 발음오행 영역을 먼저 보여주고 상세 로딩 대기
+    renderNameSajuSection(null, saju);
   }
 
   async function requestSajuAnalysis(showSuccessToast, forceRefresh) {
@@ -1014,9 +1036,71 @@
     deep2027Content.hidden = false;
   }
 
+  function renderNameSajuSection(nameReading, saju) {
+    if (!nameSajuSection || !nameSajuContent) return;
+    const ns = saju && saju.name_saju;
+    if (!ns) {
+      nameSajuSection.hidden = true;
+      return;
+    }
+
+    nameSajuSection.hidden = false;
+    if (nameSajuBadge) {
+      nameSajuBadge.textContent = ns.harmony_label + ' · 조화 지수 ' + ns.harmony_score + '점';
+    }
+
+    const charsHtml = (ns.chars || []).map(function (c, idx) {
+      const st = ELEMENT_STYLE[c.element] || ELEMENT_STYLE.none;
+      const arrow = idx < ns.chars.length - 1
+        ? '<span class="material-symbols-outlined text-outline text-title-md" aria-hidden="true">arrow_forward</span>'
+        : '';
+      return (
+        '<div class="rounded-lg bg-surface-container-high border border-outline-variant px-4 py-2.5 flex flex-col items-center gap-1 min-w-[78px]">' +
+          '<span class="font-headline text-headline-md ' + st.text + '">' + escapeHtml(c.char) + '</span>' +
+          '<span class="font-label text-label-sm px-2 py-0.5 rounded-full ' + st.bg + ' ' + st.onBg + '">' +
+            escapeHtml((c.chosung !== '-' ? c.chosung + ' · ' : '') + c.element_label) +
+          '</span>' +
+        '</div>' + arrow
+      );
+    }).join('');
+
+    const readingHtml = nameReading
+      ? '<div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">' +
+          '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs">' +
+            '<h3 class="font-headline text-title-md text-primary">이름 × 사주 궁합 총평</h3>' +
+            '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(nameReading.summary || '') + '</p>' +
+          '</article>' +
+          '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs">' +
+            '<h3 class="font-headline text-title-md text-primary">이름이 부르는 복 · 인상</h3>' +
+            '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(nameReading.social_image || '') + '</p>' +
+          '</article>' +
+          '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs">' +
+            '<h3 class="font-headline text-title-md text-primary">2027년 이름 개운 활용 팁</h3>' +
+            '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(nameReading.tip_2027 || '') + '</p>' +
+          '</article>' +
+        '</div>'
+      : '';
+
+    nameSajuContent.innerHTML =
+      '<div class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">' +
+        '<div class="flex flex-wrap items-center gap-gutter-sm">' + charsHtml + '</div>' +
+        '<div class="flex flex-col gap-1 min-w-[200px]">' +
+          '<div class="flex items-center justify-between text-label-md">' +
+            '<span class="font-label text-on-surface-variant">사주 용신 · 발음오행 조화도</span>' +
+            '<span class="font-mono text-primary tabular-nums">' + ns.harmony_score + '점</span>' +
+          '</div>' +
+          '<div class="h-2.5 rounded-full bg-surface-container-highest overflow-hidden">' +
+            '<div class="h-full rounded-full bg-primary transition-all duration-500" style="width: ' + ns.harmony_score + '%;"></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      readingHtml;
+  }
+
   function renderDetailAll(payload, key) {
     const saju = payload.saju || currentSajuData;
     const det = payload.detail || {};
+    renderNameSajuSection(det.name_reading, saju);
     renderDeep2027Section(det.yearly_deep, saju);
     renderCorePanel(saju, det.daeun_insight);
     renderAreasPanel(det.areas);
@@ -1050,6 +1134,7 @@
     if (deep2027Loading) deep2027Loading.hidden = !loading;
     if (deep2027Empty) deep2027Empty.hidden = loading || hasDetailData;
     if (deep2027Content) deep2027Content.hidden = loading || !hasDetailData;
+    if (nameSajuLoading) nameSajuLoading.hidden = !(loading && currentSajuData && currentSajuData.name_saju);
     Object.keys(detailPanels).forEach(function (key) {
       if (!detailPanels[key]) return;
       detailPanels[key].hidden = loading || !hasDetailData || key !== activeDetailTab;

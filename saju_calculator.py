@@ -459,6 +459,102 @@ def _calculate_daeun(
     }
 
 
+# 한글 초성 -> 발음오행(훈민정음 음령오행) 매핑
+CHOSUNG_LIST = [
+    "ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ",
+    "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
+]
+
+CHOSUNG_ELEMENT = {
+    "ㄱ": "wood", "ㄲ": "wood", "ㅋ": "wood",
+    "ㄴ": "fire", "ㄷ": "fire", "ㄸ": "fire", "ㄹ": "fire", "ㅌ": "fire",
+    "ㅇ": "earth", "ㅎ": "earth",
+    "ㅅ": "metal", "ㅆ": "metal", "ㅈ": "metal", "ㅉ": "metal", "ㅊ": "metal",
+    "ㅁ": "water", "ㅂ": "water", "ㅃ": "water", "ㅍ": "water",
+}
+
+
+def analyze_name_saju(user_name: str, yongsin: dict[str, Any]) -> dict[str, Any] | None:
+    """한글 이름의 초성 발음오행(음령오행)을 분석하고 사주 용신·희신과의 조화도를 계산."""
+    cleaned = "".join(ch for ch in (user_name or "").strip() if not ch.isspace())
+    if not cleaned:
+        return None
+
+    chars_info: list[dict[str, str]] = []
+    el_counts = {e: 0 for e in ELEMENT_ORDER}
+    for ch in cleaned[:6]:
+        code = ord(ch)
+        if 0xAC00 <= code <= 0xD7A3:
+            chosung = CHOSUNG_LIST[(code - 0xAC00) // 588]
+            el = CHOSUNG_ELEMENT[chosung]
+            el_counts[el] += 1
+            chars_info.append({
+                "char": ch,
+                "chosung": chosung,
+                "element": el,
+                "element_label": ELEMENT_META[el]["label"],
+            })
+        else:
+            chars_info.append({
+                "char": ch,
+                "chosung": "-",
+                "element": "none",
+                "element_label": "기타",
+            })
+
+    yong_key = yongsin["yongsin"]["key"]
+    hee_key = yongsin["heesin"]["key"]
+    gi_key = yongsin["gisin"]["key"]
+
+    # 용신/희신 보완 및 상생 흐름 점수 계산
+    score = 74
+    has_yong = el_counts[yong_key] > 0
+    has_hee = el_counts[hee_key] > 0
+    has_gi = el_counts[gi_key] > 0
+
+    if has_yong:
+        score += 14
+    if has_hee:
+        score += 8
+    if has_gi and not has_yong:
+        score -= 6
+
+    # 인접 글자 상생(목->화->토->금->수->목) 가산점
+    sangsaeng_count = 0
+    valid_els = [c["element"] for c in chars_info if c["element"] != "none"]
+    for i in range(len(valid_els) - 1):
+        e1 = ELEMENT_INDEX[valid_els[i]]
+        e2 = ELEMENT_INDEX[valid_els[i + 1]]
+        if (e1 + 1) % 5 == e2 or (e2 + 1) % 5 == e1:
+            sangsaeng_count += 1
+            score += 4
+
+    score = max(62, min(98, score))
+
+    if has_yong and has_hee:
+        harmony_label = "용신·희신 완벽 조화"
+    elif has_yong:
+        harmony_label = "용신 보완 길명(吉名)"
+    elif has_hee:
+        harmony_label = "희신 조화 안정형"
+    elif sangsaeng_count > 0:
+        harmony_label = "발음 상생 부드러운 기운"
+    else:
+        harmony_label = "개성 뚜렷한 자립형"
+
+    flow_text = " → ".join(f"{c['char']}({c['element_label']})" for c in chars_info)
+    return {
+        "name": cleaned,
+        "chars": chars_info,
+        "flow_text": flow_text,
+        "counts": el_counts,
+        "has_yongsin": has_yong,
+        "has_heesin": has_hee,
+        "harmony_score": score,
+        "harmony_label": harmony_label,
+    }
+
+
 def calculate_saju(
     birth_date_str: str,
     calendar_type: str = "양력",
@@ -466,6 +562,7 @@ def calculate_saju(
     time_unknown: bool = False,
     gender: str = "여성",
     is_leap_month: bool = False,
+    user_name: str = "",
 ) -> dict[str, Any]:
     """만세력 기반으로 사주팔자 8글자, 십성, 오행 비율을 정확히 계산."""
     solar_date, input_date_label = _convert_to_solar_date(birth_date_str, calendar_type, is_leap_month)
@@ -559,8 +656,12 @@ def calculate_saju(
         target_year=2027,
     )
 
+    name_saju = analyze_name_saju(user_name, yongsin)
+    meta_prefix = f"{name_saju['name']}님 · " if name_saju else ""
+
     return {
         "input": {
+            "user_name": name_saju["name"] if name_saju else "",
             "birth_date": birth_date_str,
             "calendar_type": calendar_type,
             "is_leap_month": is_leap_month,
@@ -570,7 +671,7 @@ def calculate_saju(
             "birth_time": time_label,
             "time_unknown": time_unknown,
             "gender": gender,
-            "meta_summary": f"{input_date_label} · {time_label} · {gender}",
+            "meta_summary": f"{meta_prefix}{input_date_label} · {time_label} · {gender}",
         },
         "pillars": {
             "hour": hour_pillar,
@@ -589,4 +690,5 @@ def calculate_saju(
         "yongsin": yongsin,
         "shinsal": shinsal,
         "daeun": daeun,
+        "name_saju": name_saju,
     }
