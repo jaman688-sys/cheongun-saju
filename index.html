@@ -171,9 +171,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
         </div>
         <div class="flex items-center gap-gutter-sm">
-          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant px-gutter-sm py-gutter-xs rounded-full bg-surface-container border border-outline-variant">
-            2027 정미년(丁未年) 기준
-          </span>
+          <label for="target-year-select" class="sr-only">운세 기준 연도 선택</label>
+          <select id="target-year-select" class="font-label text-label-md text-primary pl-3 pr-8 py-1.5 rounded-full bg-surface-container border border-primary-container focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none cursor-pointer">
+            <option value="2026">2026 병오년(丙午年) 기준</option>
+            <option value="2027" selected>2027 정미년(丁未年) 기준</option>
+            <option value="2028">2028 무신년(戊申年) 기준</option>
+            <option value="2029">2029 기유년(己酉年) 기준</option>
+            <option value="2030">2030 경술년(庚戌年) 기준</option>
+            <option value="2031">2031 신해년(辛亥年) 기준</option>
+            <option value="2032">2032 임자년(壬子年) 기준</option>
+          </select>
         </div>
       </div>
     </header>
@@ -517,8 +524,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full rounded-lg bg-surface-container border border-outline-variant p-gutter-lg flex flex-col gap-gutter-sm">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div>
-                  <h3 data-design-text-token="title-lg" class="font-headline text-title-lg text-primary">2027년 올해의 운세</h3>
-                  <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">정미년(丁未年) 총운</p>
+                  <h3 id="yearly-fortune-title" data-design-text-token="title-lg" class="font-headline text-title-lg text-primary">2027년 올해의 운세</h3>
+                  <p id="yearly-fortune-subtitle" data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">정미년(丁未年) 총운</p>
                 </div>
                 <span class="material-symbols-outlined text-primary" aria-hidden="true">wb_twilight</span>
               </header>
@@ -529,7 +536,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </div>
               <div class="pt-gutter-xs flex justify-end">
                 <button id="btn-jump-deep-2027" type="button" class="inline-flex items-center gap-1 font-label text-label-md text-primary hover:underline">
-                  <span>2027년 심층 해설 자세히 읽기</span>
+                  <span id="jump-deep-year-label">2027년 심층 해설 자세히 읽기</span>
                   <span class="material-symbols-outlined text-body-lg" aria-hidden="true">arrow_downward</span>
                 </button>
               </div>
@@ -716,7 +723,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </button>
           <button type="button" role="tab" id="tab-btn-monthly" data-detail-tab="monthly" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-gutter-sm rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">calendar_month</span>
-            <span>2027 월별 사주</span>
+            <span id="tab-monthly-label">2027 월별 사주</span>
           </button>
           <button type="button" role="tab" id="tab-btn-lucky" data-detail-tab="lucky" aria-selected="false" class="detail-tab-btn inline-flex items-center justify-center gap-gutter-xs py-2.5 px-gutter-sm rounded text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">palette</span>

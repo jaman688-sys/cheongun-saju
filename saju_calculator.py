@@ -555,6 +555,50 @@ def analyze_name_saju(user_name: str, yongsin: dict[str, Any]) -> dict[str, Any]
     }
 
 
+def get_year_fortune_meta(target_year: int) -> dict[str, Any]:
+    """임의의 운세 기준 연도(예: 2026~2035)의 60갑자, 오행, 1~12월 월별 간지를 자동 계산."""
+    y = max(1950, min(2100, int(target_year)))
+    stem_idx = (y - 4) % 10
+    branch_idx = (y - 4) % 12
+    stem = STEMS[stem_idx]
+    branch = BRANCHES[branch_idx]
+
+    # 1월(축월)은 전년도의 12번째 사주월, 2~12월(인월~자월)은 해당 연도의 오호둔법 적용
+    prev_stem_idx = (y - 5) % 10
+    prev_in_stem = ((prev_stem_idx % 5) * 2 + 2) % 10
+    m1_stem = STEMS[(prev_in_stem + 11) % 10]
+    m1_branch = BRANCHES[1]  # 축(丑)
+
+    months_ganji: list[tuple[int, str]] = [
+        (1, f"{m1_stem['ko']}{m1_branch['ko']}({m1_stem['hanja']}{m1_branch['hanja']})")
+    ]
+    in_stem = ((stem_idx % 5) * 2 + 2) % 10
+    for k in range(11):
+        ms = STEMS[(in_stem + k) % 10]
+        mb = BRANCHES[(2 + k) % 12]
+        months_ganji.append((k + 2, f"{ms['ko']}{mb['ko']}({ms['hanja']}{mb['hanja']})"))
+
+    ganji_ko = f"{stem['ko']}{branch['ko']}"
+    ganji_hanja = f"{stem['hanja']}{branch['hanja']}"
+    year_label = f"{ganji_ko}년({ganji_hanja}年)"
+    elements_desc = (
+        f"천간 {stem['ko']}{stem['element_ko']}({stem['hanja']}{stem['element_hanja']})와 "
+        f"지지 {branch['ko']}{branch['element_ko']}({branch['hanja']}{branch['element_hanja']})"
+    )
+
+    return {
+        "year": y,
+        "ganji_ko": ganji_ko,
+        "ganji_hanja": ganji_hanja,
+        "year_label": year_label,
+        "full_label": f"{y}년 {year_label}",
+        "stem_element": stem["element"],
+        "branch_element": branch["element"],
+        "elements_desc": elements_desc,
+        "months_ganji": months_ganji,
+    }
+
+
 def calculate_saju(
     birth_date_str: str,
     calendar_type: str = "양력",
@@ -563,6 +607,7 @@ def calculate_saju(
     gender: str = "여성",
     is_leap_month: bool = False,
     user_name: str = "",
+    target_year: int = 2027,
 ) -> dict[str, Any]:
     """만세력 기반으로 사주팔자 8글자, 십성, 오행 비율을 정확히 계산."""
     solar_date, input_date_label = _convert_to_solar_date(birth_date_str, calendar_type, is_leap_month)
@@ -644,6 +689,7 @@ def calculate_saju(
     if not time_unknown and hour_branch_idx is not None:
         all_branches.append(hour_branch_idx)
     shinsal = _calculate_shinsal(year_branch_idx, day_stem_idx, day_branch_idx, all_branches)
+    year_meta = get_year_fortune_meta(target_year)
     daeun = _calculate_daeun(
         jd=jd,
         sun_lon=sun_lon,
@@ -653,7 +699,7 @@ def calculate_saju(
         month_branch_idx=month_branch_idx,
         day_stem_idx=day_stem_idx,
         gender=gender,
-        target_year=2027,
+        target_year=year_meta["year"],
     )
 
     name_saju = analyze_name_saju(user_name, yongsin)
@@ -662,6 +708,7 @@ def calculate_saju(
     return {
         "input": {
             "user_name": name_saju["name"] if name_saju else "",
+            "target_year": year_meta["year"],
             "birth_date": birth_date_str,
             "calendar_type": calendar_type,
             "is_leap_month": is_leap_month,
@@ -673,6 +720,7 @@ def calculate_saju(
             "gender": gender,
             "meta_summary": f"{meta_prefix}{input_date_label} · {time_label} · {gender}",
         },
+        "target_year_meta": year_meta,
         "pillars": {
             "hour": hour_pillar,
             "day": day_pillar,

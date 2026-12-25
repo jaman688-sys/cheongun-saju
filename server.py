@@ -25,6 +25,7 @@ app = FastAPI(title="청운(靑雲) AI 사주 풀이 API")
 
 class SajuRequest(BaseModel):
     user_name: str = Field("", max_length=20, description="이름 (선택 입력)")
+    target_year: int = Field(2027, ge=1950, le=2100, description="운세 기준 연도")
     birth_date: str = Field(..., description="생년월일 (YYYY-MM-DD)")
     calendar_type: str = Field("양력", description="양력 또는 음력")
     is_leap_month: bool = Field(False, description="음력 윤달 여부")
@@ -71,12 +72,16 @@ def _build_fallback_ai_content(saju: dict[str, Any]) -> dict[str, Any]:
         "water": "깊은 바다처럼 통찰력이 깊고 유연한 사고를 지녔습니다. 평소에는 차분하지만 결정적인 순간에 지혜로운 전략으로 흐름을 주도하는 성향입니다.",
     }
 
+    ym = saju["target_year_meta"]
+    fy = ym["full_label"]
+    fdesc = ym["elements_desc"]
+
     fortune_map = {
-        "wood": "2027년 정미년(丁未年)의 따뜻한 화(火)와 풍요로운 토(土) 기운이 목(木)의 재능을 결실로 이끌어 주는 해입니다. 상반기에는 아이디어를 구체화하고, 하반기에는 협업과 실무에서 눈에 띄는 성과를 거둘 수 있습니다.",
-        "fire": "2027년 정미년(丁未年)은 온화한 불빛과 든든한 대지의 기운이 어우러져 안정적인 성취를 이루는 해입니다. 속도를 조절하며 핵심 목표에 집중하면 명예와 실속을 함께 얻을 수 있습니다.",
-        "earth": "2027년 정미년(丁未年)의 따뜻한 정화(丁火)와 미토(未土) 기운이 기반을 한층 단단하게 다져주는 해입니다. 꾸준한 준비가 실질적인 기회로 이어지며, 귀인의 도움으로 안정적인 도약을 이룹니다.",
-        "metal": "2027년 정미년(丁未年)은 정교한 단련과 대지의 지지를 받아 실력과 가치가 한층 빛나는 해입니다. 변화를 유연하게 받아들이고 새로운 역할을 맡으면 하반기에 값진 결실을 맺습니다.",
-        "water": "2027년 정미년(丁未年)은 따뜻한 불·흙의 기운과 수(水)의 지혜가 균형을 이루는 해입니다. 상반기에는 배움과 기획에 집중하고, 하반기부터 새로운 도전을 실행에 옮기면 좋은 흐름을 탑니다.",
+        "wood": f"{fy}의 {fdesc} 기운이 목(木)의 재능을 결실로 이끌어 주는 해입니다. 상반기에는 아이디어를 구체화하고, 하반기에는 협업과 실무에서 눈에 띄는 성과를 거둘 수 있습니다.",
+        "fire": f"{fy}은 {fdesc} 기운이 어우러져 안정적인 성취를 이루는 해입니다. 속도를 조절하며 핵심 목표에 집중하면 명예와 실속을 함께 얻을 수 있습니다.",
+        "earth": f"{fy}의 {fdesc} 기운이 기반을 한층 단단하게 다져주는 해입니다. 꾸준한 준비가 실질적인 기회로 이어지며, 귀인의 도움으로 안정적인 도약을 이룹니다.",
+        "metal": f"{fy}은 {fdesc}의 흐름 속에서 실력과 가치가 한층 빛나는 해입니다. 변화를 유연하게 받아들이고 새로운 역할을 맡으면 하반기에 값진 결실을 맺습니다.",
+        "water": f"{fy}은 {fdesc} 기운과 수(水)의 지혜가 균형을 이루는 해입니다. 상반기에는 배움과 기획에 집중하고, 하반기부터 새로운 도전을 실행에 옮기면 좋은 흐름을 탑니다.",
     }
 
     quote_map = {
@@ -96,7 +101,7 @@ def _build_fallback_ai_content(saju: dict[str, Any]) -> dict[str, Any]:
             f"#{day_p['ganji_ko']}일주",
             f"#{ELEMENT_META[top_el]['ko']}기운발달",
             f"#{day_el_ko.split('(')[0]}의지혜",
-            "#2027정미년",
+            f"#{ym['year']}{ym['ganji_ko']}년",
         ],
     }
 
@@ -155,16 +160,18 @@ async def _call_gemini_json(prompt: str, api_key: str, model: str, max_tokens: i
 
 
 async def _generate_gemini_saju(saju: dict[str, Any], api_key: str, model: str) -> dict[str, Any]:
-    """Gemini API를 호출해 사주 핵심 성격, 2027년 올해의 운세, 사주 카드 한 줄 문구 생성."""
+    """Gemini API를 호출해 사주 핵심 성격, 기준 연도 올해의 운세, 사주 카드 한 줄 문구 생성."""
     p = saju["pillars"]
     els = saju["elements"]["percentages"]
     inp = saju["input"]
+    ym = saju["target_year_meta"]
 
     prompt = f"""당신은 전통 한국 명리학에 정통하고 따뜻하며 품격 있는 문체를 구사하는 AI 사주 상담가 '청운(靑雲)'입니다.
 아래의 정확한 만세력 계산 결과를 바탕으로 사주 풀이와 나만의 사주 카드 문구를 한국어로 작성해 주세요.
 
 [사주 정보]
 - 입력 정보: {inp['meta_summary']} (양력 환산: {inp['solar_date']})
+- 운세 기준 연도: {ym['full_label']} ({ym['elements_desc']})
 - 년주(年柱): {p['year']['ganji_display']} (천간: {p['year']['stem']['badge']}, 지지: {p['year']['branch']['badge']})
 - 월주(月柱): {p['month']['ganji_display']} (천간: {p['month']['stem']['badge']}, 지지: {p['month']['branch']['badge']})
 - 일주(日柱 · 나): {p['day']['ganji_display']} (천간: {p['day']['stem']['badge']}, 지지: {p['day']['branch']['badge']})
@@ -176,9 +183,9 @@ async def _generate_gemini_saju(saju: dict[str, Any], api_key: str, model: str) 
 {{
   "pillar_epithet": "일주의 물상을 담은 시적인 별칭 (공백 포함 6~12자, 예: 깊은 바다의 용)",
   "personality_summary": "일간과 오행 분포를 반영한 핵심 성격 요약 (자연스러운 존댓말 2~3문장, 120~170자)",
-  "yearly_fortune": "2027년 정미년(丁未年)의 따뜻한 불(丁火)과 풍요로운 흙(未土) 기운과 이 사주의 조화를 풀이한 올해의 운세 (자연스러운 존댓말 2~3문장, 120~170자)",
+  "yearly_fortune": "{ym['full_label']}의 {ym['elements_desc']} 기운과 이 사주의 조화를 풀이한 {ym['year']}년 운세 (자연스러운 존댓말 2~3문장, 120~170자)",
   "card_quote": "나만의 사주 카드에 들어갈 감성적이고 품격 있는 한 줄 문구 (큰따옴표 없이 22~42자)",
-  "keywords": ["#키워드1", "#키워드2", "#키워드3", "#키워드4"]
+  "keywords": ["#키워드1", "#키워드2", "#키워드3", "#{ym['year']}도약"]
 }}
 """
 
@@ -186,7 +193,7 @@ async def _generate_gemini_saju(saju: dict[str, Any], api_key: str, model: str) 
 
     keywords = parsed.get("keywords", [])
     if not isinstance(keywords, list) or len(keywords) == 0:
-        keywords = ["#청운사주", "#오행조화", "#지혜로운삶", "#2027도약"]
+        keywords = ["#청운사주", "#오행조화", "#지혜로운삶", f"#{ym['year']}도약"]
     cleaned_keywords = [
         (kw if str(kw).startswith("#") else f"#{kw}").strip()
         for kw in keywords[:4]
@@ -260,8 +267,13 @@ def _build_fallback_detail_content(saju: dict[str, Any]) -> dict[str, Any]:
         "reason": f"사주에서 기신(忌神)에 해당하는 {ELEMENT_META[gisin_key]['label']} 기운이 과도해질 수 있어 포인트 색으로만 절제하는 것이 좋습니다.",
     }
 
+    ym = saju["target_year_meta"]
+    ty = ym["year"]
+    fy = ym["full_label"]
+    fdesc = ym["elements_desc"]
+
     monthly = []
-    for m, ganji in MONTHS_2027_GANJI:
+    for m, ganji in ym["months_ganji"]:
         grade = "길월" if m in {3, 5, 9, 11} else ("주의" if m in {1, 7} else "무난")
         monthly.append({
             "month": m,
@@ -301,7 +313,7 @@ def _build_fallback_detail_content(saju: dict[str, Any]) -> dict[str, Any]:
                 f"협업이나 면접·발표처럼 자신의 이름을 내거는 자리에서 호감과 존재감을 높여 줍니다."
             ),
             "tip_2027": (
-                f"2027년 정미년에는 명함·프로필·서명 등 이름을 드러내는 곳에 용신 {ys['yongsin']['label']} 계열 색감을 살짝 더하거나, "
+                f"{fy}에는 명함·프로필·서명 등 이름을 드러내는 곳에 용신 {ys['yongsin']['label']} 계열 색감을 살짝 더하거나, "
                 f"자신의 이름으로 작은 프로젝트나 기록을 남기면 명예와 복이 함께 커집니다."
             ),
         }
@@ -310,7 +322,7 @@ def _build_fallback_detail_content(saju: dict[str, Any]) -> dict[str, Any]:
         "name_reading": name_reading,
         "yearly_deep": {
             "overview": (
-                f"{day_ganji} 일주에게 2027년 정미년(丁未年)은 천간의 따뜻한 정화(丁火)와 지지의 풍요로운 미토(未土)가 어우러져 "
+                f"{day_ganji} 일주에게 {fy}은 {fdesc} 기운이 어우러져 "
                 f"내면의 잠재력을 현실의 성과로 끌어올리는 의미 있는 해입니다. 특히 {ys['strength']} 명식에서 용신인 {ys['yongsin']['label']} 기운을 "
                 f"중심에 두고 현재 지나고 있는 {cur_daeun['age_range']} {cur_daeun['ganji_display']} 대운의 흐름과 호흡을 맞추면, "
                 f"그동안 막혀 있던 일들이 차분히 풀리며 삶의 기반이 한층 단단해집니다."
@@ -324,7 +336,7 @@ def _build_fallback_detail_content(saju: dict[str, Any]) -> dict[str, Any]:
                 "주변의 인정과 귀인의 도움이 자연스럽게 따르므로, 미뤄 왔던 도전·시험·이직·계약 등 중요한 결단을 자신 있게 실행해 보세요."
             ),
             "key_opportunity": (
-                f"사주에 자리한 {shinsal_names}의 장점과 정미년의 따뜻한 에너지가 맞물려, 사람과 실무 모두에서 신뢰를 얻고 "
+                f"사주에 자리한 {shinsal_names}의 장점과 {ym['year_label']}의 기운이 맞물려, 사람과 실무 모두에서 신뢰를 얻고 "
                 f"한 단계 높은 역할이나 수입 기반을 확보할 수 있는 절호의 기회가 열립니다."
             ),
             "key_caution": (
@@ -332,19 +344,19 @@ def _build_fallback_detail_content(saju: dict[str, Any]) -> dict[str, Any]:
                 f"무리한 확장이나 검증되지 않은 단기 유혹은 한 박자 쉬어 가는 여유로 걸러내세요."
             ),
             "closing_advice": (
-                "2027년은 남과 속도를 비교하기보다 나만의 리듬으로 꾸준히 쌓아 올릴 때 가장 큰 복이 들어오는 해입니다. "
-                "스스로의 기준을 믿고 작은 약속부터 성실히 지켜 나가면, 연말에는 분명 뿌듯한 결실과 따뜻한 인연이 곁에 남아 있을 것입니다."
+                f"{ty}년은 남과 속도를 비교하기보다 나만의 리듬으로 꾸준히 쌓아 올릴 때 가장 큰 복이 들어오는 해입니다. "
+                f"스스로의 기준을 믿고 작은 약속부터 성실히 지켜 나가면, 연말에는 분명 뿌듯한 결실과 따뜻한 인연이 곁에 남아 있을 것입니다."
             ),
         },
         "daeun_insight": (
             f"현재 {cur_daeun['age_range']} {cur_daeun['ganji_display']} 대운({cur_daeun['stem_tengod']}·{cur_daeun['branch_tengod']})의 흐름 속에 있습니다. "
-            f"{ys['strength']} 명식에서 용신인 {ys['yongsin']['label']} 기운을 살리고, 사주에 자리한 {shinsal_names}의 장점을 2027년 정미년의 따뜻한 에너지와 결합하면 장기적인 도약의 발판을 만들 수 있습니다."
+            f"{ys['strength']} 명식에서 용신인 {ys['yongsin']['label']} 기운을 살리고, 사주에 자리한 {shinsal_names}의 장점을 {fy}의 에너지와 결합하면 장기적인 도약의 발판을 만들 수 있습니다."
         ),
         "areas": {
             "wealth": {
                 "score": 82,
                 "label": "안정 상승",
-                "summary": f"{day_ganji} 일주에게 2027년 정미년은 꾸준한 현금 흐름과 실속이 쌓이는 해입니다. 단기 투기보다 본업과 장기 자산 정리에서 좋은 결과가 따릅니다.",
+                "summary": f"{day_ganji} 일주에게 {fy}은 꾸준한 현금 흐름과 실속이 쌓이는 해입니다. 단기 투기보다 본업과 장기 자산 정리에서 좋은 결과가 따릅니다.",
                 "opportunity": "본업 성과에 따른 수입 증가와 장기 적립·우량 자산에서 안정적인 수익 흐름이 열립니다.",
                 "caution": "지인의 권유나 검증되지 않은 단기 고수익 제안에는 충동적으로 움직이지 않도록 주의하세요.",
                 "action_tip": "상반기 안에 고정 지출을 점검하고, 용신 기운에 맞는 장기 저축·자기계발 예산을 따로 분리해 두세요.",
@@ -352,7 +364,7 @@ def _build_fallback_detail_content(saju: dict[str, Any]) -> dict[str, Any]:
             "love": {
                 "score": 79,
                 "label": "따뜻한 인연",
-                "summary": "정화(丁火)의 온화한 기운이 대인관계를 부드럽게 풀어 줍니다. 진솔한 대화를 나누면 신뢰가 깊어지고, 새로운 모임에서도 결이 맞는 귀인을 만날 가능성이 높습니다.",
+                "summary": f"{fy}의 기운이 대인관계를 부드럽게 풀어 줍니다. 진솔한 대화를 나누면 신뢰가 깊어지고, 새로운 모임에서도 결이 맞는 귀인을 만날 가능성이 높습니다.",
                 "opportunity": "배움의 자리나 일과 연결된 네트워크에서 가치관이 통하는 든든한 인연이 자연스럽게 다가옵니다.",
                 "caution": "상대의 속마음을 혼자 넘겨짚거나 사소한 서운함을 쌓아두면 오해가 커질 수 있습니다.",
                 "action_tip": "고마움과 기대를 부드러운 말로 바로 표현하고, 월 1~2회 새로운 모임이나 취미 활동에 참여해 보세요.",
@@ -370,7 +382,7 @@ def _build_fallback_detail_content(saju: dict[str, Any]) -> dict[str, Any]:
                 "label": "균형 관리",
                 "summary": f"용신인 {ELEMENT_META[yongsin_key]['label']} 기운을 보충하는 생활 리듬이 중요합니다. 수면 시간과 수분 섭취를 일정하게 유지하고 가벼운 유산소 운동으로 활력을 지켜 주세요.",
                 "opportunity": "규칙적인 아침 루틴과 식습관 교정을 시작하면 상반기 안에 체력과 집중력이 눈에 띄게 회복됩니다.",
-                "caution": "정미년의 열기가 강해지는 여름철(6~7월)에는 과로와 수면 부족으로 피로가 누적되기 쉽습니다.",
+                "caution": f"{ym['year_label']} 여름철(6~7월)에는 과로와 수면 부족으로 피로가 누적되기 쉽습니다.",
                 "action_tip": "주 3회 30분 걷기나 스트레칭을 고정 일정으로 두고, 취침 1시간 전 디지털 기기를 내려놓아 보세요.",
             },
         },
@@ -378,7 +390,7 @@ def _build_fallback_detail_content(saju: dict[str, Any]) -> dict[str, Any]:
             "score": 86,
             "grade": "합격 기운 상승",
             "best_months": "4월, 9월, 11월",
-            "summary": f"2027년 정미년은 {day_ganji} 일주의 집중력과 끈기가 빛을 발하는 해입니다. 자격증·임용·공채·입시 등 목표가 분명한 시험에서 꾸준한 누적 학습이 합격으로 이어집니다.",
+            "summary": f"{fy}은 {day_ganji} 일주의 집중력과 끈기가 빛을 발하는 해입니다. 자격증·임용·공채·입시 등 목표가 분명한 시험에서 꾸준한 누적 학습이 합격으로 이어집니다.",
             "study_strategy": "벼락치기보다 매일 같은 시간대에 핵심 기출을 반복하는 루틴이 가장 효과적입니다. 오답 노트를 시각화해 정리하면 실전 실수를 크게 줄일 수 있습니다.",
             "caution": "시험 직전에 새로운 교재나 공부법으로 급하게 바꾸면 오히려 자신감이 흔들릴 수 있습니다.",
             "exam_day_tip": f"시험 당일에는 용신 기운을 돕는 {lucky_colors[0]['name']} 계열 소품이나 필기구를 챙기고, 시험 시작 전 3분간 깊게 호흡하며 페이스를 유지해 보세요.",
@@ -502,65 +514,68 @@ async def _call_gemini_text(prompt: str, api_key: str, model: str, max_tokens: i
 
 
 async def _generate_gemini_detail(saju: dict[str, Any], api_key: str, model: str) -> dict[str, Any]:
-    """Gemini API를 병렬 호출해 2027년 심층 영역별·시험운·행운컬러·대운해설과 1~12월 월별 사주를 생성."""
-    months_desc = ", ".join([f"{m}월={g}" for m, g in MONTHS_2027_GANJI])
+    """Gemini API를 병렬 호출해 기준 연도 심층 영역별·시험운·행운컬러·대운해설과 1~12월 월별 사주를 생성."""
+    ym = saju["target_year_meta"]
+    ty = ym["year"]
+    fy = ym["full_label"]
+    months_desc = ", ".join([f"{m}월={g}" for m, g in ym["months_ganji"]])
     base_info = _build_saju_context_text(saju)
 
     name_prompt_block = (
-        """  "name_reading": {
+        f"""  "name_reading": {{
     "summary": "입력된 이름의 발음오행과 사주(일간·용신)의 궁합·조화 심층 풀이 (존댓말 2~3문장, 110~160자)",
     "social_image": "이 이름이 주변 사람들에게 주는 인상·매력·불러오는 복 (존댓말 1~2문장, 75~115자)",
-    "tip_2027": "2027년 정미년에 이 이름의 기운을 더 빛나게 쓰는 활용 팁 (존댓말 1~2문장, 75~115자)"
-  },
+    "tip_2027": "{fy}에 이 이름의 기운을 더 빛나게 쓰는 활용 팁 (존댓말 1~2문장, 75~115자)"
+  }},
 """
         if saju.get("name_saju")
         else ""
     )
 
     prompt_core = f"""당신은 전통 한국 명리학과 성명학(발음오행)에 정통한 AI 사주 상담가 '청운(靑雲)'입니다.
-아래 만세력 전체 명식(용신·대운·신살{"·이름 발음오행" if saju.get("name_saju") else ""} 포함)을 바탕으로 **2027년 정미년(丁未年)** 심층 영역별 풀이(총평·핵심 기회·주의할 점·실천 팁), 시험·합격운, 현재 대운 해설, 행운 컬러와 개운 가이드를 한국어 JSON으로 작성하세요.
+아래 만세력 전체 명식(용신·대운·신살{"·이름 발음오행" if saju.get("name_saju") else ""} 포함)을 바탕으로 **{fy}** ({ym['elements_desc']}) 심층 영역별 풀이(총평·핵심 기회·주의할 점·실천 팁), 시험·합격운, 현재 대운 해설, 행운 컬러와 패션·개운 가이드를 한국어 JSON으로 작성하세요.
 
 {base_info}
 
 반드시 아래 구조의 순수 JSON 객체만 반환하세요.
 {{
 {name_prompt_block}  "yearly_deep": {{
-    "overview": "2027년 정미년(丁未年)의 정화(丁火)·미토(未土)와 이 사주의 일주·용신·대운이 만나 어떤 한 해를 만드는지 깊이 있는 총운 해설 (존댓말 3~4문장, 200~280자)",
-    "first_half": "2027년 상반기(1~6월) 흐름과 집중해야 할 포인트 (존댓말 2~3문장, 110~160자)",
-    "second_half": "2027년 하반기(7~12월) 흐름과 결실·전환 타이밍 (존댓말 2~3문장, 110~160자)",
-    "key_opportunity": "2027년에 가장 크게 열리는 핵심 기회 (존댓말 1~2문장, 80~120자)",
-    "key_caution": "2027년에 꼭 피해야 할 변수나 주의점 (존댓말 1~2문장, 80~120자)",
-    "closing_advice": "청운(靑雲)이 전하는 2027년 핵심 인생 조언 (따뜻한 존댓말 2문장, 95~140자)"
+    "overview": "{fy}의 {ym['elements_desc']} 기운과 이 사주의 일주·용신·대운이 만나 어떤 한 해를 만드는지 깊이 있는 총운 해설 (존댓말 3~4문장, 200~280자)",
+    "first_half": "{ty}년 상반기(1~6월) 흐름과 집중해야 할 포인트 (존댓말 2~3문장, 110~160자)",
+    "second_half": "{ty}년 하반기(7~12월) 흐름과 결실·전환 타이밍 (존댓말 2~3문장, 110~160자)",
+    "key_opportunity": "{ty}년에 가장 크게 열리는 핵심 기회 (존댓말 1~2문장, 80~120자)",
+    "key_caution": "{ty}년에 꼭 피해야 할 변수나 주의점 (존댓말 1~2문장, 80~120자)",
+    "closing_advice": "청운(靑雲)이 전하는 {ty}년 핵심 인생 조언 (따뜻한 존댓말 2문장, 95~140자)"
   }},
-  "daeun_insight": "현재 10년 대운과 용신·신살이 2027년 정미년과 만나 어떤 인생 흐름을 만드는지 심층 해설 (존댓말 2~3문장, 120~170자)",
+  "daeun_insight": "현재 10년 대운과 용신·신살이 {fy}과 만나 어떤 인생 흐름을 만드는지 심층 해설 (존댓말 2~3문장, 120~170자)",
   "areas": {{
-    "wealth": {{ "score": 0~100정수, "label": "4~7자 상태", "summary": "2027년 재물운 총평 (1~2문장)", "opportunity": "핵심 기회 (1문장)", "caution": "주의할 함정 (1문장)", "action_tip": "2027년 실천 액션 팁 (1문장)" }},
-    "love": {{ "score": 0~100정수, "label": "4~7자 상태", "summary": "2027년 애정·대인운 총평 (1~2문장)", "opportunity": "핵심 기회 (1문장)", "caution": "주의할 함정 (1문장)", "action_tip": "2027년 실천 액션 팁 (1문장)" }},
-    "career": {{ "score": 0~100정수, "label": "4~7자 상태", "summary": "2027년 직장·사업운 총평 (1~2문장)", "opportunity": "핵심 기회 (1문장)", "caution": "주의할 함정 (1문장)", "action_tip": "2027년 실천 액션 팁 (1문장)" }},
-    "health": {{ "score": 0~100정수, "label": "4~7자 상태", "summary": "2027년 건강·컨디션운 총평 (1~2문장)", "opportunity": "핵심 기회 (1문장)", "caution": "주의할 함정 (1문장)", "action_tip": "2027년 실천 액션 팁 (1문장)" }}
+    "wealth": {{ "score": 0~100정수, "label": "4~7자 상태", "summary": "{ty}년 재물운 총평 (1~2문장)", "opportunity": "핵심 기회 (1문장)", "caution": "주의할 함정 (1문장)", "action_tip": "{ty}년 실천 액션 팁 (1문장)" }},
+    "love": {{ "score": 0~100정수, "label": "4~7자 상태", "summary": "{ty}년 애정·대인운 총평 (1~2문장)", "opportunity": "핵심 기회 (1문장)", "caution": "주의할 함정 (1문장)", "action_tip": "{ty}년 실천 액션 팁 (1문장)" }},
+    "career": {{ "score": 0~100정수, "label": "4~7자 상태", "summary": "{ty}년 직장·사업운 총평 (1~2문장)", "opportunity": "핵심 기회 (1문장)", "caution": "주의할 함정 (1문장)", "action_tip": "{ty}년 실천 액션 팁 (1문장)" }},
+    "health": {{ "score": 0~100정수, "label": "4~7자 상태", "summary": "{ty}년 건강·컨디션운 총평 (1~2문장)", "opportunity": "핵심 기회 (1문장)", "caution": "주의할 함정 (1문장)", "action_tip": "{ty}년 실천 액션 팁 (1문장)" }}
   }},
   "exam": {{
     "score": 0~100정수,
     "grade": "합격운 등급(예: 합격 기운 상승)",
     "best_months": "시험에 가장 유리한 달 2~3개 (예: 4월, 9월, 11월)",
-    "summary": "2027년 정미년 시험·자격증·취업·입시 합격운 총평 (존댓말 2~3문장, 100~140자)",
+    "summary": "{fy} 시험·자격증·취업·입시 합격운 총평 (존댓말 2~3문장, 100~140자)",
     "study_strategy": "이 사주의 일간·용신·신살에 맞는 최적의 공부법과 집중 전략 (존댓말 2문장, 85~120자)",
     "caution": "시험 준비 중 피해야 할 함정이나 슬럼프 요인 (1문장, 50~85자)",
     "exam_day_tip": "시험 당일 집중력과 운을 높이는 실전 개운 팁 (존댓말 1~2문장, 65~100자)"
   }},
   "lucky": {{
     "colors": [
-      {{ "name": "한국어 컬러명", "hex": "#RRGGBB", "element": "용신/희신 오행(예: 토(土))", "reason": "2027년에 잘 맞는 이유 (1문장, 40~65자)" }},
+      {{ "name": "한국어 컬러명", "hex": "#RRGGBB", "element": "용신/희신 오행(예: 토(土))", "reason": "{ty}년에 잘 맞는 이유 (1문장, 40~65자)" }},
       {{ "name": "한국어 컬러명", "hex": "#RRGGBB", "element": "보완 오행", "reason": "이유 (1문장)" }},
       {{ "name": "한국어 컬러명", "hex": "#RRGGBB", "element": "보완 오행", "reason": "이유 (1문장)" }}
     ],
     "avoid_color": {{ "name": "한국어 컬러명", "hex": "#RRGGBB", "element": "기신 오행", "reason": "피하면 좋은 이유 (1문장, 40~65자)" }},
     "numbers": [정수1, 정수2],
-    "direction": "2027년 행운의 방위 (예: 북쪽, 동남쪽)",
-    "item": "2027년 추천 개운 아이템 (20~40자)",
-    "habit": "2027년 운을 트이게 하는 일상 습관 (25~45자)",
+    "direction": "{ty}년 행운의 방위 (예: 북쪽, 동남쪽)",
+    "item": "{ty}년 추천 개운 아이템 (20~40자)",
+    "habit": "{ty}년 운을 트이게 하는 일상 습관 (25~45자)",
     "fashion": {{
-      "mood": "이 사주의 성별·용신·기질에 맞는 2027년 개운 패션 무드 (5~14자, 예: 소프트 클래식 미니멀)",
+      "mood": "이 사주의 성별·용신·기질에 맞는 {ty}년 개운 패션 무드 (5~14자, 예: 소프트 클래식 미니멀)",
       "outfit": "행운과 복이 들어오는 상의·하의·아우터 컬러 매치 및 코디 제안 (존댓말 1~2문장, 60~100자)",
       "fabric_fit": "용신 오행을 보완하는 추천 소재와 실루엣/핏 (1문장, 40~70자)",
       "accessory": "복을 부르는 주얼리·가방·시계·소품 포인트 (1문장, 35~65자)",
@@ -571,15 +586,15 @@ async def _generate_gemini_detail(saju: dict[str, Any], api_key: str, model: str
 """
 
     prompt_monthly = f"""당신은 전통 한국 명리학에 정통한 AI 사주 상담가 '청운(靑雲)'입니다.
-아래 만세력 결과를 바탕으로 **2027년 정미년(丁未年) 1월~12월 월별 사주**를 한국어 JSON으로 작성하세요.
+아래 만세력 결과를 바탕으로 **{fy} 1월~12월 월별 사주**를 한국어 JSON으로 작성하세요.
 
 {base_info}
-- 2027년 월별 간지: {months_desc}
+- {ty}년 월별 간지: {months_desc}
 
 반드시 아래 구조의 순수 JSON 객체만 반환하세요. 1월부터 12월까지 12개 항목을 빠짐없이 작성하세요.
 {{
   "monthly": [
-    {{ "month": 1, "ganji": "신축(辛丑)", "grade": "길월 또는 무난 또는 주의", "keyword": "3~6자 핵심키워드", "summary": "1월 운세 핵심 1~2문장 (50~75자)" }}
+    {{ "month": 1, "ganji": "{ym['months_ganji'][0][1]}", "grade": "길월 또는 무난 또는 주의", "keyword": "3~6자 핵심키워드", "summary": "1월 운세 핵심 1~2문장 (50~75자)" }}
   ]
 }}
 """
@@ -692,6 +707,7 @@ async def analyze_saju(req: SajuRequest) -> dict[str, Any]:
             gender=req.gender,
             is_leap_month=req.is_leap_month,
             user_name=req.user_name,
+            target_year=req.target_year,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -734,6 +750,7 @@ async def analyze_saju_detail(req: SajuRequest) -> dict[str, Any]:
             gender=req.gender,
             is_leap_month=req.is_leap_month,
             user_name=req.user_name,
+            target_year=req.target_year,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -776,6 +793,7 @@ async def ask_saju_question(req: AskRequest) -> dict[str, Any]:
             gender=req.gender,
             is_leap_month=req.is_leap_month,
             user_name=req.user_name,
+            target_year=req.target_year,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -790,8 +808,9 @@ async def ask_saju_question(req: AskRequest) -> dict[str, Any]:
         history_lines.append(f"{speaker}: {msg.content.strip()}")
     history_block = "\n".join(history_lines) if history_lines else "(첫 질문)"
 
+    ym = saju["target_year_meta"]
     prompt = f"""당신은 전통 한국 명리학에 정통하고 따뜻하며 구체적인 조언을 주는 AI 사주 상담가 '청운(靑雲)'입니다.
-반드시 아래의 정확한 만세력 명식(8글자·십성·오행·용신·10년 대운·신살)과 **2027년 정미년(丁未年)** 기운을 근거로 삼아 사용자의 질문에 깊이 있고 구체적으로 답변해 주세요.
+반드시 아래의 정확한 만세력 명식(8글자·십성·오행·용신·10년 대운·신살)과 **{ym['full_label']}** ({ym['elements_desc']}) 기운을 근거로 삼아 사용자의 질문에 깊이 있고 구체적으로 답변해 주세요.
 
 {context_text}
 
@@ -804,7 +823,7 @@ async def ask_saju_question(req: AskRequest) -> dict[str, Any]:
 [답변 작성 원칙]
 - 마크다운 기호(**, ## 등) 없이 읽기 편한 단락과 번호/불릿으로 깔끔한 한국어 존댓말 답변을 작성하세요.
 - 반드시 사용자의 일주, 용신/기신, 현재 대운 또는 신살 중 관련된 명리학적 근거를 1~2가지 구체적으로 언급해 "왜 그런지" 설명해 주세요.
-- 2027년 기준 유리한 시기(상반기/하반기 또는 월)와 실천 가능한 조언을 포함해 4~6문장 분량으로 정성스럽게 답변해 주세요.
+- {ym['year']}년 기준 유리한 시기(상반기/하반기 또는 월)와 실천 가능한 조언을 포함해 4~6문장 분량으로 정성스럽게 답변해 주세요.
 """
 
     if api_key:

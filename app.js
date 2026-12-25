@@ -1,5 +1,13 @@
 (function () {
-  const STORAGE_KEY = 'cheongun_saju_history_v4';
+  const STORAGE_KEY = 'cheongun_saju_history_v5';
+
+  const targetYearSelect = document.getElementById('target-year-select');
+  const yearlyFortuneTitle = document.getElementById('yearly-fortune-title');
+  const yearlyFortuneSubtitle = document.getElementById('yearly-fortune-subtitle');
+  const jumpDeepYearLabel = document.getElementById('jump-deep-year-label');
+  const deep2027Title = document.getElementById('deep-2027-title');
+  const detailSectionTitle = document.getElementById('detail-section-title');
+  const tabMonthlyLabel = document.getElementById('tab-monthly-label');
 
   const userNameInput = document.getElementById('user-name');
   const btnSolar = document.getElementById('btn-solar');
@@ -129,6 +137,40 @@
   };
 
   const ELEMENT_KEYS = ['wood', 'fire', 'earth', 'metal', 'water'];
+  const STEMS_KO = ['갑', '을', '병', '정', '무', '기', '경', '신', '임', '계'];
+  const STEMS_HJ = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+  const BRANCHES_KO = ['자', '축', '인', '묘', '진', '사', '오', '미', '신', '유', '술', '해'];
+  const BRANCHES_HJ = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+
+  function getSelectedYearMeta() {
+    const y = parseInt((targetYearSelect && targetYearSelect.value) || '2027', 10) || 2027;
+    const sIdx = ((y - 4) % 10 + 10) % 10;
+    const bIdx = ((y - 4) % 12 + 12) % 12;
+    const ganjiKo = STEMS_KO[sIdx] + BRANCHES_KO[bIdx];
+    const ganjiHj = STEMS_HJ[sIdx] + BRANCHES_HJ[bIdx];
+    const yearLabel = ganjiKo + '년(' + ganjiHj + '年)';
+    return { year: y, ganjiKo: ganjiKo, yearLabel: yearLabel, fullLabel: y + '년 ' + yearLabel };
+  }
+
+  function syncYearUI() {
+    const ym = getSelectedYearMeta();
+    if (yearlyFortuneTitle) yearlyFortuneTitle.textContent = ym.year + '년 올해의 운세';
+    if (yearlyFortuneSubtitle) yearlyFortuneSubtitle.textContent = ym.yearLabel + ' 총운';
+    if (jumpDeepYearLabel) jumpDeepYearLabel.textContent = ym.year + '년 심층 해설 자세히 읽기';
+    if (deep2027Title) deep2027Title.textContent = ym.fullLabel + ' 나만의 사주 심층 해설';
+    if (detailSectionTitle) detailSectionTitle.textContent = ym.fullLabel + ' 심층 사주 · 영역별 풀이';
+    if (tabMonthlyLabel) tabMonthlyLabel.textContent = ym.year + ' 월별 사주';
+  }
+
+  if (targetYearSelect) {
+    targetYearSelect.addEventListener('change', function () {
+      syncYearUI();
+      const norm = normalizeBirthDate(birthDate.value);
+      if (norm && currentSajuData) {
+        requestSajuAnalysis(true, false);
+      }
+    });
+  }
 
   function escapeHtml(str) {
     return String(str == null ? '' : str)
@@ -247,8 +289,10 @@
 
   function getCurrentInputPayload() {
     const normalized = normalizeBirthDate(birthDate.value);
+    const ym = getSelectedYearMeta();
     return {
       user_name: (userNameInput ? userNameInput.value : '').trim(),
+      target_year: ym.year,
       birth_date: normalized,
       calendar_type: calendarType,
       is_leap_month: Boolean(calendarType === '음력' && isLeapMonthCheckbox && isLeapMonthCheckbox.checked),
@@ -261,6 +305,7 @@
   function getInputKey(req) {
     return [
       req.user_name || '',
+      String(req.target_year || 2027),
       req.birth_date,
       req.calendar_type,
       req.is_leap_month ? 'leap' : 'std',
@@ -313,6 +358,10 @@
   function applyInputFromRequest(req) {
     if (userNameInput) {
       userNameInput.value = req.user_name || '';
+    }
+    if (targetYearSelect && req.target_year) {
+      targetYearSelect.value = String(req.target_year);
+      syncYearUI();
     }
     birthDate.value = req.birth_date || '1995-08-15';
     calendarType = req.calendar_type === '음력' ? '음력' : '양력';
@@ -598,7 +647,7 @@
         ? 'rounded-lg bg-surface-container-highest border-2 border-primary p-gutter-sm flex flex-col items-center gap-1 text-center'
         : 'rounded-lg bg-surface-container border border-outline-variant p-gutter-sm flex flex-col items-center gap-1 text-center';
       const curTag = c.is_current
-        ? '<span class="font-label text-[11px] px-2 py-0.5 rounded-full bg-primary text-on-primary">2027 현재</span>'
+        ? '<span class="font-label text-[11px] px-2 py-0.5 rounded-full bg-primary text-on-primary">' + escapeHtml(de.target_year || getSelectedYearMeta().year) + ' 현재</span>'
         : '<span class="font-mono text-[11px] text-on-surface-variant">' + escapeHtml(c.age_range) + '</span>';
 
       return (
@@ -656,11 +705,11 @@
             '<span class="material-symbols-outlined text-primary text-title-lg" aria-hidden="true">timeline</span>' +
             '<h3 class="font-headline text-title-lg text-on-surface">10년 대운(大運) 흐름</h3>' +
           '</div>' +
-          '<span class="font-mono text-label-md text-primary">' + escapeHtml((de.direction || '') + ' · 대운수 ' + (de.start_age || '') + '세 · 2027년 ' + (de.current_korean_age || '') + '세') + '</span>' +
+          '<span class="font-mono text-label-md text-primary">' + escapeHtml((de.direction || '') + ' · 대운수 ' + (de.start_age || '') + '세 · ' + (de.target_year || getSelectedYearMeta().year) + '년 ' + (de.current_korean_age || '') + '세') + '</span>' +
         '</header>' +
         '<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-gutter-xs">' + daeunCardsHtml + '</div>' +
         '<div class="rounded bg-surface-container-lowest border border-outline-variant p-gutter-md">' +
-          '<div class="font-label text-label-sm text-primary mb-1">현재 대운 × 2027년 정미년 심층 해설</div>' +
+          '<div class="font-label text-label-sm text-primary mb-1">현재 대운 × ' + escapeHtml(getSelectedYearMeta().fullLabel) + ' 심층 해설</div>' +
           '<p class="font-body text-body-md text-on-surface text-pretty">' + escapeHtml(daeunInsight || '') + '</p>' +
         '</div>' +
       '</article>' +
@@ -675,11 +724,12 @@
   }
 
   function renderAreasPanel(areas) {
+    const ty = getSelectedYearMeta().year;
     const configs = [
-      { key: 'wealth', title: '2027년 재물운', icon: 'payments', barClass: 'bg-earth' },
-      { key: 'love',   title: '2027년 애정 · 대인운', icon: 'favorite', barClass: 'bg-fire' },
-      { key: 'career', title: '2027년 직장 · 사업운', icon: 'work', barClass: 'bg-wood' },
-      { key: 'health', title: '2027년 건강 · 컨디션운', icon: 'health_and_safety', barClass: 'bg-water' },
+      { key: 'wealth', title: ty + '년 재물운', icon: 'payments', barClass: 'bg-earth' },
+      { key: 'love',   title: ty + '년 애정 · 대인운', icon: 'favorite', barClass: 'bg-fire' },
+      { key: 'career', title: ty + '년 직장 · 사업운', icon: 'work', barClass: 'bg-wood' },
+      { key: 'health', title: ty + '년 건강 · 컨디션운', icon: 'health_and_safety', barClass: 'bg-water' },
     ];
 
     detailPanels.areas.innerHTML = configs.map(function (cfg) {
@@ -734,7 +784,7 @@
               '<span class="material-symbols-outlined text-headline-md" aria-hidden="true">workspace_premium</span>' +
             '</div>' +
             '<div>' +
-              '<h3 class="font-headline text-title-lg text-primary">2027년 정미년 시험 · 합격운 총평</h3>' +
+              '<h3 class="font-headline text-title-lg text-primary">' + escapeHtml(getSelectedYearMeta().fullLabel) + ' 시험 · 합격운 총평</h3>' +
               '<p class="font-label text-label-md text-on-surface-variant">자격증 · 취업 · 공채 · 입시 · 승진 시험 기준</p>' +
             '</div>' +
           '</div>' +
@@ -851,7 +901,7 @@
 
     detailPanels.lucky.innerHTML =
       '<div class="flex flex-col gap-gutter-sm">' +
-        '<h3 class="font-headline text-title-lg text-primary">2027년 나에게 맞는 행운의 색깔 (용신 보완 기준)</h3>' +
+        '<h3 class="font-headline text-title-lg text-primary">' + escapeHtml(getSelectedYearMeta().year) + '년 나에게 맞는 행운의 색깔 (용신 보완 기준)</h3>' +
         '<div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">' + colorCardsHtml + '</div>' +
       '</div>' +
       avoidHtml +
@@ -869,7 +919,7 @@
           '<span class="font-body text-body-md text-on-surface">' + escapeHtml(lk.item || '') + '</span>' +
         '</article>' +
         '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-1">' +
-          '<span class="font-label text-label-md text-on-surface-variant">2027 개운 습관</span>' +
+          '<span class="font-label text-label-md text-on-surface-variant">' + escapeHtml(getSelectedYearMeta().year) + ' 개운 습관</span>' +
           '<span class="font-body text-body-md text-on-surface">' + escapeHtml(lk.habit || '') + '</span>' +
         '</article>' +
       '</div>';
@@ -911,7 +961,7 @@
             '<img src="' + lookbookUrl + '" alt="2027년 ' + escapeHtml(ysLabel) + ' ' + escapeHtml(genderVal) + ' 행운 패션 룩북" class="w-full aspect-[3/4] object-cover object-top">' +
             '<div class="absolute top-3 left-3 flex flex-wrap gap-1.5">' +
               '<span class="font-label text-label-sm px-2.5 py-1 rounded-full bg-surface-container-lowest/90 border border-primary text-primary backdrop-blur-sm">' +
-                '2027 ' + escapeHtml(ysLabel) + ' 개운 룩북' +
+                escapeHtml(getSelectedYearMeta().year) + ' ' + escapeHtml(ysLabel) + ' 개운 룩북' +
               '</span>' +
               '<span class="font-label text-label-sm px-2.5 py-1 rounded-full bg-surface-container-lowest/90 border border-outline-variant text-on-surface backdrop-blur-sm">' +
                 escapeHtml(genderVal) + ' 추천' +
@@ -932,9 +982,9 @@
           '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-lg flex flex-col gap-1">' +
             '<div class="flex items-center gap-gutter-sm">' +
               '<span class="material-symbols-outlined text-primary text-title-lg" aria-hidden="true">checkroom</span>' +
-              '<h3 class="font-headline text-title-lg text-primary">2027년 행운과 복이 들어오는 코디 포인트</h3>' +
+              '<h3 class="font-headline text-title-lg text-primary">' + escapeHtml(getSelectedYearMeta().year) + '년 행운과 복이 들어오는 코디 포인트</h3>' +
             '</div>' +
-            '<p class="font-body text-body-md text-on-surface-variant">사주에서 가장 필요한 용신(' + escapeHtml(ysLabel) + ') 기운과 2027년 정미년의 조화를 살려, 입었을 때 인상이 밝아지고 귀인운·성사운이 따르는 스타일을 제안합니다.</p>' +
+            '<p class="font-body text-body-md text-on-surface-variant">사주에서 가장 필요한 용신(' + escapeHtml(ysLabel) + ') 기운과 ' + escapeHtml(getSelectedYearMeta().fullLabel) + '의 조화를 살려, 입었을 때 인상이 밝아지고 귀인운·성사운이 따르는 스타일을 제안합니다.</p>' +
           '</article>' +
           '<div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">' +
             '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-lg flex flex-col gap-gutter-sm">' +
@@ -973,6 +1023,9 @@
   function renderDeep2027Section(yearlyDeep, saju) {
     if (!deep2027Content) return;
     const yd = yearlyDeep || {};
+    const ym = (saju && saju.target_year_meta) || getSelectedYearMeta();
+    const ty = ym.year || 2027;
+    const fy = ym.full_label || ym.fullLabel || (ty + '년');
     const dayDisplay = (saju && saju.day_pillar_display) || '';
     const ysLabel = (saju && saju.yongsin && saju.yongsin.yongsin && saju.yongsin.yongsin.label) || '';
     if (deep2027PillarBadge && dayDisplay) {
@@ -984,7 +1037,7 @@
       '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-lg flex flex-col gap-gutter-sm">' +
         '<header class="flex items-center gap-gutter-sm">' +
           '<span class="font-mono text-label-md px-2 py-0.5 rounded bg-primary text-on-primary">01</span>' +
-          '<h3 class="font-headline text-title-lg text-primary">2027년 정미년(丁未年) × 내 사주의 전체 흐름</h3>' +
+          '<h3 class="font-headline text-title-lg text-primary">' + escapeHtml(fy) + ' × 내 사주의 전체 흐름</h3>' +
         '</header>' +
         '<p class="font-body text-body-lg text-on-surface leading-relaxed text-pretty">' + escapeHtml(yd.overview || '') + '</p>' +
       '</article>' +
@@ -993,14 +1046,14 @@
         '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-lg flex flex-col gap-gutter-sm">' +
           '<header class="flex items-center gap-gutter-sm">' +
             '<span class="font-mono text-label-md px-2 py-0.5 rounded bg-surface-container-high border border-primary-container text-primary">02-A</span>' +
-            '<h3 class="font-headline text-title-md text-on-surface">상반기 (1월 ~ 6월) 흐름</h3>' +
+            '<h3 class="font-headline text-title-md text-on-surface">' + ty + '년 상반기 (1월 ~ 6월) 흐름</h3>' +
           '</header>' +
           '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(yd.first_half || '') + '</p>' +
         '</article>' +
         '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-lg flex flex-col gap-gutter-sm">' +
           '<header class="flex items-center gap-gutter-sm">' +
             '<span class="font-mono text-label-md px-2 py-0.5 rounded bg-surface-container-high border border-primary-container text-primary">02-B</span>' +
-            '<h3 class="font-headline text-title-md text-on-surface">하반기 (7월 ~ 12월) 흐름</h3>' +
+            '<h3 class="font-headline text-title-md text-on-surface">' + ty + '년 하반기 (7월 ~ 12월) 흐름</h3>' +
           '</header>' +
           '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(yd.second_half || '') + '</p>' +
         '</article>' +
@@ -1010,7 +1063,7 @@
         '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-lg flex flex-col gap-gutter-sm">' +
           '<header class="flex items-center gap-gutter-sm">' +
             '<span class="material-symbols-outlined text-wood text-title-lg" aria-hidden="true">trending_up</span>' +
-            '<h3 class="font-headline text-title-md text-wood">2027년 가장 크게 열리는 기회</h3>' +
+            '<h3 class="font-headline text-title-md text-wood">' + ty + '년 가장 크게 열리는 기회</h3>' +
           '</header>' +
           '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(yd.key_opportunity || '') + '</p>' +
         '</article>' +
@@ -1026,7 +1079,7 @@
       '<article class="rounded-lg bg-surface-container-lowest border border-primary p-gutter-lg flex flex-col gap-gutter-xs">' +
         '<div class="flex items-center gap-gutter-sm">' +
           '<span class="material-symbols-outlined text-primary text-title-lg" aria-hidden="true">auto_awesome</span>' +
-          '<h3 class="font-headline text-title-md text-primary">청운(靑雲)이 전하는 2027년 핵심 조언</h3>' +
+          '<h3 class="font-headline text-title-md text-primary">청운(靑雲)이 전하는 ' + ty + '년 핵심 조언</h3>' +
         '</div>' +
         '<p class="font-body text-body-lg text-on-surface leading-relaxed text-pretty">' + escapeHtml(yd.closing_advice || '') + '</p>' +
       '</article>';
@@ -1075,7 +1128,7 @@
             '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(nameReading.social_image || '') + '</p>' +
           '</article>' +
           '<article class="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs">' +
-            '<h3 class="font-headline text-title-md text-primary">2027년 이름 개운 활용 팁</h3>' +
+            '<h3 class="font-headline text-title-md text-primary">' + escapeHtml(getSelectedYearMeta().year) + '년 이름 개운 활용 팁</h3>' +
             '<p class="font-body text-body-md text-on-surface leading-relaxed text-pretty">' + escapeHtml(nameReading.tip_2027 || '') + '</p>' +
           '</article>' +
         '</div>'
@@ -1382,6 +1435,7 @@
     }
   });
 
-  // 초기 로드 시 최근 조회 기록 표시
+  // 초기 로드 시 연도 라벨 동기화 및 최근 조회 기록 표시
+  syncYearUI();
   renderRecentHistory();
 })();
